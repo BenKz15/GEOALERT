@@ -14,7 +14,7 @@
       "n_points": 14,
       "mean_prob_pct": 85.4,
       "peak": {
-        "lat": 11.45812, "lon": 107.72045, "prob_pct": 90.2, "tier": "priority",
+        "lat": 11.45554, "lon": 107.71738, "prob_pct": 90.2, "tier": "priority",
         "slope_30m_deg": 31.4, "rain_1d_mm": 64.5, "rain_3d_mm": 138.2,
         "rain_15d_mm": 276.0, "soil_moisture_pct": 45.8
       },
@@ -25,7 +25,7 @@
         { "key": "soil_moisture", "label": "Độ ẩm đất nền", "contribution_pct": 9, "shapley_pp": 8.2, "value": 45.8, "unit": "%" }
       ],
       "surface_context": { "ndvi": 0.44, "in_ai_model": false, "status": "Thảm phủ thưa / đất canh tác" },
-      "danger_points": [[11.4551, 107.7172, 88.4], [11.4581, 107.7205, 90.2]]
+      "danger_points": [[11.4551, 107.7172, 88.4], [11.45554, 107.71738, 90.2]]
     }
   ],
   "error": null
