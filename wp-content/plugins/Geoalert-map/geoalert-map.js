@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return d;
   }
 
-  // Xóa sạch toàn bộ lớp phủ overlay cũ khi lỗi 503 / mất mạng (tránh sót lớp Xanh giả)
+  // Điểm A: Xóa sạch toàn bộ lớp phủ overlay cũ khi lỗi 503 / mất mạng (tránh sót lớp Xanh giả)
   function clearAllActiveOverlays() {
     ['hotspot', 'zoning', 'ndvi'].forEach(function (k) {
       overlayState[k] = false;
@@ -192,7 +192,7 @@ document.addEventListener('DOMContentLoaded', function () {
     syncOverlayCheckboxes();
   }
 
-  // Hiển thị khung cảnh báo Fail-Loud màu xám/cam thay cho thẻ kết quả cũ
+  // Điểm A: Hiển thị khung cảnh báo Fail-Loud màu xám/cam thay cho thẻ kết quả cũ
   function renderFailLoudWarning(detailMsg) {
     var slot = document.getElementById('ga-risk-slot');
     if (!slot) { return; }
@@ -247,7 +247,7 @@ document.addEventListener('DOMContentLoaded', function () {
       .addTo(map);
   }
 
-  // Render khối giải thích "Vì sao?" (4 yếu tố Exact Group Shapley + khung NDVI tham khảo tách biệt)
+  // Điểm C: Render khối giải thích "Vì sao?" (4 yếu tố Exact Group Shapley + khung NDVI tham khảo tách biệt)
   function renderWhySection(containerEl, data) {
     if (!containerEl || !data) { return; }
     var cObj = data.contributions || {};
@@ -359,7 +359,7 @@ document.addEventListener('DOMContentLoaded', function () {
     head.appendChild(makeDiv('ga-risk-level', badgeText));
     slot.appendChild(head);
 
-    // Nhãn cảnh báo khi dùng cache trễ < 3h tại đúng vị trí
+    // Điểm B: Nhãn cảnh báo khi dùng cache trễ < 3h tại đúng vị trí
     if (data.data_status === 'stale_same_location') {
       var staleBadge = document.createElement('div');
       staleBadge.style.cssText = 'margin:8px 0;padding:7px 10px;border-radius:8px;background:#fffbeb;border:1px solid #f59e0b;color:#b45309;font-size:12.5px;font-weight:600;';
@@ -522,6 +522,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       activeOverlays[layerName] = ov;
 
+      // Điểm B: Kiểm tra data_stale trên /overlay
       var statusParts = [];
       var isStale = Boolean(data.stats && data.stats.data_stale === true);
       if (isStale) {
@@ -532,6 +533,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       setOverlayStatus(statusParts.join(' | '), isStale);
     } catch (e) {
+      // Điểm A: Xóa sạch lớp phủ cũ khi gặp 503 / mất mạng
       var errMsg = (e && e.message && e.message !== 'Failed to fetch')
         ? e.message
         : 'Tạm gián đoạn kết nối dữ liệu khí tượng.';
@@ -622,6 +624,7 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function (err) {
         if (token !== predictToken) { return; }
+        // Điểm A: Xóa sạch lớp phủ cũ và hiện cảnh báo Fail-Loud khi nhận HTTP 503 hoặc mất mạng
         clearAllActiveOverlays();
         setOverlayStatus('', false);
         renderFailLoudWarning(err.message);
@@ -696,7 +699,7 @@ document.addEventListener('DOMContentLoaded', function () {
     emptyMessage('Bấm lên bản đồ, chọn chấm trọng điểm hoặc chọn mốc kiểm chứng để xem mức nguy cơ.');
   }
 
-  // Màu xám (#6b7280) cho trạng thái unavailable / đang tải (không ép về xanh)
+  // Điểm D: Màu xám (#6b7280) cho trạng thái unavailable / đang tải (không ép về xanh)
   function tierColor(tier) {
     var t = (tier || '').toLowerCase();
     if (t === 'unavailable' || t === 'loading') { return '#6b7280'; }
@@ -705,7 +708,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return '#16a34a';
   }
 
-  // 5 chấm trọng điểm cố định
+  // 5 chấm trọng điểm cố định (khởi tạo ở trạng thái 'loading' xám cho tới khi API /hotspots trả về)
   var DEFAULT_HOTSPOTS = [
     { name: 'Trung tâm Đà Lạt', lat: 11.939272, lon: 108.461561, tier_code: 'loading', prob_pct: null, risk_level: 'Đang tải dữ liệu...' },
     { name: 'Đèo Prenn',        lat: 11.896950, lon: 108.451639, tier_code: 'loading', prob_pct: null, risk_level: 'Đang tải dữ liệu...' },
@@ -759,6 +762,7 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     });
 
+    // Nếu thiếu điểm nào sau khi API trả về -> gắn trạng thái 'unavailable' màu xám (tuyệt đối không ép xanh)
     DEFAULT_HOTSPOTS.forEach(function (def) {
       if (!seenNames[def.name]) {
         mergedList.push({
@@ -775,6 +779,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     mergedList.forEach(function (item) {
+      // Điểm D: Kiểm tra tier_code === 'unavailable' || prob_pct === null trước khi vẽ badge
       var isUnavailable = (item.tier_code === 'unavailable' || item.prob_pct === null || item.prob_pct === undefined);
       var color = isUnavailable ? '#6b7280' : tierColor(item.tier_code);
 
@@ -905,16 +910,17 @@ document.addEventListener('DOMContentLoaded', function () {
     var d = dir.toUpperCase();
     if (isLat) {
       if (d === 'S' || (d === 'N' && isVietnamese)) { return -num; }
-      return num;
+      return num; // 'B' (Bắc) hoặc 'N' (North)
     } else {
       if (d === 'W' || d === 'T') { return -num; }
-      return num;
+      return num; // 'Đ' (Đông) hoặc 'E' (East)
     }
   }
 
   function parseCoordinates(raw) {
     var text = raw.trim();
 
+    // 1. Tọa độ Độ - Phút - Giây (DMS) tiếng Việt & Anh: vd 11°16'26.4"B 107°51'18.0"Đ hoặc 11°27'19.93"N 107°43'02.55"E
     var dmsRegex = /^(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″”]|'')?\s*([BbNnSs])\s*[,;\s]+\s*(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″”]|'')?\s*([ĐđEeWwTt])$/;
     var dmsMatch = text.match(dmsRegex);
     if (dmsMatch) {
@@ -928,6 +934,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
+    // 2. Tọa độ Độ thập phân (DD) có hoặc không có ký hiệu °, B/Đ, N/E: vd 11.274°B, 107.855°Đ hoặc 11.274, 107.855
     var ddRegex = /^([+-]?\d+(?:\.\d+)?)\s*[°º]?\s*([BbNnSs])?\s*[,;\s]+\s*([+-]?\d+(?:\.\d+)?)\s*[°º]?\s*([ĐđEeWwTt])?$/;
     var ddMatch = text.match(ddRegex);
     if (ddMatch) {
@@ -936,6 +943,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var b = Number(ddMatch[3]);
       var lonDir = ddMatch[4] || '';
       if (!Number.isNaN(a) && !Number.isNaN(b)) {
+        // Tự động đảo chiều nếu người dùng dán ngược (Kinh độ ~107-109 trước, Vĩ độ ~11-12 sau)
         if (!latDir && !lonDir && Math.abs(a) > 90 && Math.abs(a) <= 180 && Math.abs(b) <= 90) {
           return { lat: b, lon: a };
         }
@@ -957,6 +965,7 @@ document.addEventListener('DOMContentLoaded', function () {
     list.innerHTML = '';
     if (!q) { return; }
 
+    // Nếu nhập tọa độ -> nhảy thẳng tới điểm đó và chạy dự báo
     var coords = parseCoordinates(q);
     if (coords) {
       var coordLabel = 'Tọa độ: ' + coords.lat.toFixed(6) + ', ' + coords.lon.toFixed(6);
@@ -964,6 +973,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
+    // Nếu nhập chữ -> tìm tên địa điểm qua Photon như cũ
     var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q)
             + '&bbox=107.30,11.15,108.85,12.30&limit=5';
     fetch(url)
