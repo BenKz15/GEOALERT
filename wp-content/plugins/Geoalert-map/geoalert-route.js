@@ -4,10 +4,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var API_BASE = 'https://geoalert-api.onrender.com';
   var OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
-  var DANGER_THRESHOLD = 76; // Chỉ hiện icon tam giác khi nguy cơ >= 76% (Cao / Rất cao)
+  var DANGER_THRESHOLD = 85; // Ngưỡng Nguy cơ cao / Lõi ưu tiên theo chuẩn V9.5e (>= 85%)
   var LAM_DONG_BOUNDS = L.latLngBounds([11.15, 107.30], [12.30, 108.85]);
 
-  // Khởi tạo bản đồ (nút zoom đặt góc dưới-phải giống Google Maps để nhường góc trên-trái cho thanh tìm kiếm)
   var map = L.map('gar-map', {
     attributionControl: false,
     zoomControl: false,
@@ -35,7 +34,6 @@ document.addEventListener('DOMContentLoaded', function () {
   L.control.scale({ metric: true, imperial: false, position: 'bottomright' }).addTo(map);
   L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 
-  // Ngăn bấm vào panel bên trái làm kích hoạt sự kiện click của bản đồ
   var leftStack = document.getElementById('gar-left-stack');
   if (leftStack) {
     L.DomEvent.disableClickPropagation(leftStack);
@@ -56,11 +54,11 @@ document.addEventListener('DOMContentLoaded', function () {
   var endpointLayerGroup = L.layerGroup().addTo(map);
 
   var state = {
-    start: null, // { lat, lon, label }
-    end: null,   // { lat, lon, label }
+    start: null,
+    end: null,
     activeInput: 'start',
     isBusy: false,
-    routes: [],  // [{ id, label, coords: [[lat,lon]...], distanceM, durationS, hazards: [...] }]
+    routes: [],
     activeRouteIdx: 0,
     compareMode: false,
     selectedHazardIdx: 0
@@ -68,8 +66,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var suggestTimer = null;
 
+  function getVnTodayStr() {
+    var vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+    return vnNow.toISOString().slice(0, 10);
+  }
+
   function escapeHtml(str) {
-    return String(str || '')
+    return String(str === undefined || str === null ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -100,7 +103,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  // Phân tích tọa độ nhập tay (độ thập phân hoặc DMS)
   function parseCoordinates(raw) {
     var text = (raw || '').trim();
     var ddRegex = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]+\s*([+-]?\d+(?:\.\d+)?)$/;
@@ -168,7 +170,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // Tìm kiếm gợi ý địa điểm qua Photon API (ưu tiên quanh Lâm Đồng)
   async function fetchGeocode(query) {
     var coords = parseCoordinates(query);
     if (coords) {
@@ -221,7 +222,6 @@ document.addEventListener('DOMContentLoaded', function () {
   startInput.addEventListener('focus', function () { state.activeInput = 'start'; });
   endInput.addEventListener('focus', function () { state.activeInput = 'end'; });
 
-  // Bấm trực tiếp lên bản đồ để chọn Điểm đi -> Điểm đến
   map.on('click', function (e) {
     if (state.isBusy) { return; }
     closeSuggest();
@@ -234,7 +234,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  // GPS cho Điểm đi
   gpsBtn.addEventListener('click', function () {
     if (!navigator.geolocation || state.isBusy) { return; }
     startInput.placeholder = 'Đang lấy tọa độ GPS...';
@@ -251,7 +250,6 @@ document.addEventListener('DOMContentLoaded', function () {
     );
   });
 
-  // Đảo ngược Điểm đi <-> Điểm đến
   swapBtn.addEventListener('click', function () {
     if (state.isBusy) { return; }
     var tmp = state.start;
@@ -287,7 +285,6 @@ document.addEventListener('DOMContentLoaded', function () {
     infoCard.classList.add('is-open');
   }
 
-  // Gọi OSRM lấy danh sách tuyến đường (tuyến chính + tuyến thay thế)
   async function fetchOsrmRoutes(waypoints) {
     var coordStr = waypoints.map(function (pt) { return pt.lon + ',' + pt.lat; }).join(';');
     var url = OSRM_BASE + '/' + coordStr + '?overview=full&geometries=geojson&alternatives=true&steps=false';
@@ -306,7 +303,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Lấy mẫu tọa độ CHỈ DỌC THEO tuyến đường vừa chọn (nằm trong phạm vi Lâm Đồng)
+  // Lấy mẫu tọa độ CHỈ DỌC THEO tuyến đường vừa chọn (nằm trong địa phận tỉnh Lâm Đồng)
   function samplePointsAlongRoute(coords, maxSamples) {
     if (!coords || !coords.length) { return []; }
     var dists = [0];
@@ -333,112 +330,104 @@ document.addEventListener('DOMContentLoaded', function () {
     return sampled;
   }
 
-  // Tạo câu giải thích ngắn gọn, dễ hiểu từ dữ liệu dự đoán
-  function buildSimpleWhy(res) {
-    if (res && res.why_summary) { return res.why_summary; }
-    var factors = Array.isArray(res && res.why_factors) ? res.why_factors.slice() : [];
-    if (!factors.length) {
-      return 'Khu vực này có độ dốc địa hình kết hợp lượng mưa và độ ẩm đất hiện tại ở mức cao.';
+  // Giải thích ngắn gọn, dễ hiểu từ các thông số vật lý V9.5e (inputs)
+  function buildSimpleWhyV95e(inputs) {
+    var inp = inputs || {};
+    var parts = [];
+    if (inp.slope_eff_deg !== undefined && inp.slope_eff_deg !== null) {
+      parts.push('độ dốc hiệu dụng ' + Number(inp.slope_eff_deg).toFixed(1) + '°');
     }
-    factors.sort(function (a, b) { return (Number(b.contribution_pct) || 0) - (Number(a.contribution_pct) || 0); });
-    var top = factors.slice(0, 2).map(function (f) {
-      var v = (f.value !== undefined && f.value !== null) ? (' (' + f.value + (f.unit || '') + ')') : '';
-      return (f.label || '').toLowerCase() + v;
-    });
-    return 'Nguy cơ tăng cao chủ yếu do ' + top.join(' kết hợp với ') + '.';
+    if (inp.rain_3d_mm !== undefined && inp.rain_3d_mm !== null && Number(inp.rain_3d_mm) > 0) {
+      parts.push('mưa 3 ngày ' + Number(inp.rain_3d_mm).toFixed(1) + ' mm');
+    }
+    if (inp.rain_15d_mm !== undefined && inp.rain_15d_mm !== null && Number(inp.rain_15d_mm) > 0) {
+      parts.push('mưa 15 ngày ' + Number(inp.rain_15d_mm).toFixed(1) + ' mm');
+    }
+    if (inp.sm_sat !== undefined && inp.sm_sat !== null) {
+      var smPct = Number(inp.sm_sat) <= 1.0001 ? (Number(inp.sm_sat) * 100).toFixed(0) : Number(inp.sm_sat).toFixed(0);
+      parts.push('bão hòa ẩm đất ' + smPct + '%');
+    }
+    if (!parts.length) {
+      return 'Độ dốc vách taluy kết hợp lượng mưa và độ bão hòa ẩm đất hiện tại ở mức cao.';
+    }
+    return 'Nguy cơ tăng cao chủ yếu do ' + parts.join(', ') + '.';
   }
 
-  function buildRecommendation(probPct) {
-    if (probPct >= 88) {
-      return 'Cảnh báo mức Rất cao (≥ 88%): Đoạn đường có nguy cơ sạt lở nghiêm trọng. Khuyến cáo đổi tuyến đường tránh khu vực này hoặc hạn chế tối đa việc di chuyển qua đây lúc này.';
+  function buildPhysFactorsList(inputs) {
+    var inp = inputs || {};
+    var out = [];
+    if (inp.slope_eff_deg !== undefined && inp.slope_eff_deg !== null) {
+      out.push({ label: 'Dốc hiệu dụng', value: Number(inp.slope_eff_deg).toFixed(1), unit: '°' });
     }
-    return 'Cảnh báo mức Cao (76% – <88%): Đoạn đường có dấu hiệu nguy cơ sạt lở. Nên cân nhắc đổi tuyến đường khác, hoặc giảm tốc độ, chú ý quan sát vách taluy nếu buộc phải đi qua.';
+    if (inp.rain_3d_mm !== undefined && inp.rain_3d_mm !== null) {
+      out.push({ label: 'Mưa 3 ngày', value: Number(inp.rain_3d_mm).toFixed(1), unit: ' mm' });
+    }
+    if (inp.rain_15d_mm !== undefined && inp.rain_15d_mm !== null) {
+      out.push({ label: 'Mưa 15 ngày', value: Number(inp.rain_15d_mm).toFixed(1), unit: ' mm' });
+    }
+    if (inp.sm_sat !== undefined && inp.sm_sat !== null) {
+      var smVal = Number(inp.sm_sat) <= 1.0001 ? (Number(inp.sm_sat) * 100).toFixed(0) : Number(inp.sm_sat).toFixed(0);
+      out.push({ label: 'Ẩm đất SM_Sat', value: smVal, unit: '%' });
+    }
+    return out;
   }
 
-  // Quét dự báo sạt lở CHỈ trên tuyến đường đã chọn (luôn dùng thời điểm HIỆN TẠI: date = null)
-  // Ưu tiên gọi POST /predict-route (khi Backend mới hoàn thiện), tự động dự phòng sang POST /predict
+  function buildRecommendation(probPct, isPriority) {
+    if (isPriority || probPct >= 91) {
+      return 'Cảnh báo Lõi ưu tiên (≥ 91%): Đoạn đường có nguy cơ trượt lở rất nghiêm trọng. Khuyến cáo đổi tuyến đường tránh khu vực này hoặc tạm hoãn di chuyển qua đèo.';
+    }
+    return 'Cảnh báo Nguy cơ cao (≥ 85%): Đoạn đường có nguy cơ sạt lở cao. Nên cân nhắc đổi sang tuyến đường thay thế hoặc giảm tốc độ, chú ý quan sát vách taluy.';
+  }
+
+  // Quét dự báo sạt lở CHỈ trên tuyến đường đã chọn bằng API V9.5e: POST /api/predict-point (ngày hiện tại)
   async function scanHazardsOnRoute(coords, onProgress) {
     var sampled = samplePointsAlongRoute(coords, 10);
     if (!sampled.length) { return []; }
 
-    // 1. Thử gọi endpoint gộp POST /predict-route của bản Backend mới
-    try {
-      var routeRes = await fetch(API_BASE + '/predict-route', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          points: sampled,
-          date: null,
-          threshold_pct: DANGER_THRESHOLD
-        })
-      });
-      if (routeRes.ok) {
-        var rData = await routeRes.json();
-        var rawHazards = Array.isArray(rData.hazards) ? rData.hazards : [];
-        return rawHazards
-          .filter(function (h) { return Number(h.prob_pct || h.prob_point_pct || 0) >= DANGER_THRESHOLD; })
-          .map(function (h) {
-            var p = Number(h.prob_pct !== undefined ? h.prob_pct : h.prob_point_pct);
-            return {
-              lat: Number(h.lat),
-              lon: Number(h.lon),
-              probPct: p,
-              isPriority: p >= 88,
-              levelText: p >= 88 ? 'Rất cao (Điểm nóng)' : 'Cao',
-              whySimple: buildSimpleWhy(h),
-              factors: Array.isArray(h.why_factors) ? h.why_factors : [],
-              recommendation: h.recommendation || buildRecommendation(p)
-            };
-          });
-      }
-    } catch (e) {
-      // Nếu /predict-route chưa có trên Render -> chuyển sang dự phòng gọi /predict
-    }
-
-    // 2. Dự phòng gọi POST /predict từng điểm dọc tuyến (luôn date: null = hiện tại)
+    var todayStr = getVnTodayStr();
     var found = [];
+
     for (var i = 0; i < sampled.length; i++) {
       if (typeof onProgress === 'function') { onProgress(i + 1, sampled.length); }
       var pt = sampled[i];
       try {
-        var res = await fetch(API_BASE + '/predict', {
+        var res = await fetch(API_BASE + '/api/predict-point', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             lat: pt[0],
             lon: pt[1],
-            radius_m: 1000,
-            date: null
+            date: todayStr
           })
         });
         if (!res.ok) { continue; }
         var data = await res.json();
-        var pPoint = Number(data.prob_point_pct);
-        var mr = data.max_in_radius;
-        var effectiveProb = (!Number.isNaN(pPoint)) ? pPoint : 0;
-        var hLat = pt[0], hLon = pt[1];
+        if (data.status === 'unavailable' || (data.detail && data.detail.status === 'unavailable')) { continue; }
 
-        // Bắt thêm vách taluy sát mặt đường (<= 150m) nếu vách taluy đạt ngưỡng nguy hiểm
-        if (effectiveProb < DANGER_THRESHOLD && mr && Number(mr.distance_m) <= 150 && Number(mr.prob_pct) >= DANGER_THRESHOLD) {
-          effectiveProb = Number(mr.prob_pct);
-          hLat = Number(mr.lat);
-          hLon = Number(mr.lon);
-        }
+        var rawProb = Number(data.prob);
+        if (Number.isNaN(rawProb)) { continue; }
+        var probPct = rawProb <= 1.0001 ? rawProb * 100 : rawProb;
 
-        if (effectiveProb >= DANGER_THRESHOLD) {
+        var rawStd = Number(data.std);
+        var stdPct = (!Number.isNaN(rawStd)) ? (rawStd <= 1.0001 ? rawStd * 100 : rawStd) : null;
+        var isPriority = Boolean(data.is_priority_hotspot) || probPct >= 91;
+
+        if (probPct >= DANGER_THRESHOLD || isPriority) {
+          var tierObj = data.tier || {};
           found.push({
-            lat: hLat,
-            lon: hLon,
-            probPct: effectiveProb,
-            isPriority: effectiveProb >= 88,
-            levelText: effectiveProb >= 88 ? 'Rất cao (Điểm nóng)' : 'Cao',
-            whySimple: buildSimpleWhy(data),
-            factors: Array.isArray(data.why_factors) ? data.why_factors : [],
-            recommendation: data.recommendation || buildRecommendation(effectiveProb)
+            lat: pt[0],
+            lon: pt[1],
+            probPct: probPct,
+            stdPct: stdPct,
+            isPriority: isPriority,
+            levelText: tierObj.label || (isPriority ? 'Điểm nóng ưu tiên' : 'Nguy cơ cao'),
+            whySimple: buildSimpleWhyV95e(data.inputs),
+            factors: buildPhysFactorsList(data.inputs),
+            recommendation: buildRecommendation(probPct, isPriority)
           });
         }
       } catch (err) {
-        // Bỏ qua nhẹ nhàng nếu 1 điểm bị lỗi mạng (không bật Fail-Loud)
+        // Bỏ qua nhẹ nhàng nếu 1 điểm gián đoạn kết nối
       }
     }
 
@@ -452,7 +441,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return clustered;
   }
 
-  // Kiểm tra xem 1 tuyến có đi ngang qua gần các điểm cảnh báo cũ hay không
   function routePassesNearHazards(coords, hazards, minDistM) {
     for (var i = 0; i < coords.length; i++) {
       for (var j = 0; j < hazards.length; j++) {
@@ -464,7 +452,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return false;
   }
 
-  // Kiểm tra 2 tuyến có khác biệt hình học rõ rệt không
   function isDistinctRoute(coordsA, coordsB) {
     if (!coordsA.length || !coordsB.length) { return false; }
     var midB = coordsB[Math.floor(coordsB.length / 2)];
@@ -476,12 +463,10 @@ document.addEventListener('DOMContentLoaded', function () {
     return minDist > 250;
   }
 
-  // Tìm tuyến đường thay thế ngắn nhất tránh vùng có icon cảnh báo
   async function findAlternativeDetour(primaryRoute) {
     var hazards = primaryRoute.hazards || [];
     var candidates = [];
 
-    // 1. Lấy các tuyến thay thế có sẵn từ OSRM
     try {
       var osrmList = await fetchOsrmRoutes([state.start, state.end]);
       for (var i = 1; i < osrmList.length; i++) {
@@ -491,7 +476,6 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     } catch (e) {}
 
-    // 2. Nếu chưa có tuyến tránh sẵn -> tạo điểm vòng vuông góc né điểm cảnh báo cao nhất
     if (!candidates.length && hazards.length) {
       var h = hazards[0];
       var dLat = state.end.lat - state.start.lat;
@@ -521,14 +505,20 @@ document.addEventListener('DOMContentLoaded', function () {
     return candidates[0];
   }
 
-  // Vẽ các tuyến đường (màu xanh dương kiểu Google Maps) + nhãn thời gian/km + icon tam giác nhấp nháy
+  function formatHazardProb(h) {
+    var p = h.probPct.toFixed(1).replace('.', ',') + '%';
+    if (h.stdPct !== null && h.stdPct !== undefined) {
+      p += ' ± ' + h.stdPct.toFixed(1).replace('.', ',') + '%';
+    }
+    return p;
+  }
+
   function renderMapRoutes() {
     routeLayerGroup.clearLayers();
     hazardLayerGroup.clearLayers();
 
     if (!state.routes.length) { return; }
 
-    // Vẽ tuyến phụ trước, tuyến đang chọn sau để luôn nổi lên trên
     state.routes.forEach(function (rt, idx) {
       if (idx === state.activeRouteIdx) { return; }
       L.polyline(rt.coords, { color: '#64748b', weight: 7, opacity: 0.55 }).addTo(routeLayerGroup);
@@ -554,7 +544,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     var active = state.routes[state.activeRouteIdx];
-    // Tuyến đang chọn: màu xanh dương đậm có viền tối giống Google Maps
     L.polyline(active.coords, { color: '#1738b5', weight: 9, opacity: 0.92, lineJoin: 'round' }).addTo(routeLayerGroup);
     var mainLine = L.polyline(active.coords, { color: '#3b5bff', weight: 5.5, opacity: 1, lineJoin: 'round' }).addTo(routeLayerGroup);
 
@@ -567,9 +556,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     L.marker(midPt, { icon: mainPill, interactive: false }).addTo(routeLayerGroup);
 
-    // Vẽ icon tam giác cảnh báo nhấp nháy CHỈ tại các điểm đạt ngưỡng nguy hiểm của tuyến đang chọn
     (active.hazards || []).forEach(function (h, hIdx) {
-      var triColor = h.isPriority ? '#b91028' : '#ea580c';
+      var triColor = h.isPriority ? '#8f0d14' : '#dc2626';
       var iconHtml = '<div class="gar-tri-wrap">'
         + '<div class="gar-pulse-ring"></div>'
         + '<svg viewBox="0 0 28 26" width="28" height="28" style="position:relative;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));" xmlns="http://www.w3.org/2000/svg">'
@@ -587,7 +575,7 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       var m = L.marker([h.lat, h.lon], { icon: triIcon });
-      m.bindTooltip('Nguy cơ ' + h.levelText + ' (' + h.probPct.toFixed(1) + '%) — Bấm để xem chi tiết', { direction: 'top' });
+      m.bindTooltip(h.levelText + ' (' + formatHazardProb(h) + ') — Bấm để xem chi tiết', { direction: 'top' });
       m.on('click', function (ev) {
         L.DomEvent.stopPropagation(ev);
         state.selectedHazardIdx = hIdx;
@@ -603,7 +591,6 @@ document.addEventListener('DOMContentLoaded', function () {
     map.fitBounds(mainLine.getBounds(), { paddingTopLeft: [410, 40], paddingBottomRight: [40, 40], maxZoom: 15 });
   }
 
-  // Bảng bên trái khi tuyến đường KHÔNG có điểm nguy cơ cao
   function renderSafePanel(route, isRerouted) {
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
@@ -619,15 +606,14 @@ document.addEventListener('DOMContentLoaded', function () {
       '</div>',
       '<div class="gar-rec-box is-safe">',
       isRerouted
-        ? 'Đã chuyển sang tuyến đường ngắn nhất tránh khu vực có cảnh báo sạt lở cao. Quét dọc tuyến mới hiện chưa ghi nhận điểm nguy hiểm.'
-        : 'Không ghi nhận điểm dự báo sạt lở đạt mức nguy hiểm dọc tuyến đường đã chọn ở thời điểm hiện tại. Vui lòng vẫn quan sát thực tế khi lưu thông qua đèo dốc.',
+        ? 'Đã chuyển sang tuyến đường ngắn nhất tránh khu vực có cảnh báo sạt lở cao. Quét dọc tuyến mới hiện chưa ghi nhận điểm nguy cơ cao (≥ 85%).'
+        : 'Không ghi nhận điểm dự báo sạt lở đạt ngưỡng nguy hiểm (≥ 85%) dọc tuyến đường đã chọn ở thời điểm hiện tại. Vui lòng vẫn quan sát thực tế khi lưu thông qua đèo dốc.',
       '</div>'
     ].join('');
     infoCard.classList.add('is-open');
     bindCloseBtn();
   }
 
-  // Bảng bên trái (dưới thanh tìm kiếm) khi bấm vào icon tam giác hoặc tuyến ban đầu có cảnh báo
   function renderHazardDetailPanel(route, hazardIdx) {
     var hazards = route.hazards || [];
     if (!hazards.length) { renderSafePanel(route, false); return; }
@@ -643,7 +629,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }).join('') + '</div>';
     }
 
-    var chipsHtml = (h.factors || []).slice(0, 3).map(function (f) {
+    var chipsHtml = (h.factors || []).map(function (f) {
       var val = (f.value !== undefined && f.value !== null) ? (': ' + f.value + (f.unit || '')) : '';
       return '<span class="gar-factor-chip">' + escapeHtml(f.label) + escapeHtml(val) + '</span>';
     }).join('');
@@ -651,7 +637,7 @@ document.addEventListener('DOMContentLoaded', function () {
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
       '  <div>',
-      '    <span class="gar-badge ' + badgeCls + '">NGUY CƠ ' + escapeHtml(h.levelText.toUpperCase()) + ' — ' + h.probPct.toFixed(1) + '%</span>',
+      '    <span class="gar-badge ' + badgeCls + '">' + escapeHtml(h.levelText.toUpperCase()) + ' — ' + escapeHtml(formatHazardProb(h)) + '</span>',
       '    <div style="font-weight:800;font-size:14px;color:#0f172a;margin-top:5px;">Phát hiện ' + hazards.length + ' điểm cảnh báo dọc tuyến</div>',
       '  </div>',
       '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
@@ -659,7 +645,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '<div class="gar-route-meta">',
       '  <span>Quãng đường: <strong>' + formatDistance(route.distanceM) + '</strong></span>',
       '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
-      '  <span>Tọa độ điểm: <strong>' + h.lat.toFixed(4) + ', ' + h.lon.toFixed(4) + '</strong></span>',
+      '  <span>Tọa độ: <strong>' + h.lat.toFixed(4) + ', ' + h.lon.toFixed(4) + '</strong></span>',
       '</div>',
       tabsHtml,
       '<div class="gar-rec-box' + recCls + '">' + escapeHtml(h.recommendation) + '</div>',
@@ -710,14 +696,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // Trường hợp tệ nhất: Cả 2 tuyến đều có cảnh báo -> Bảng so sánh mức độ & Vì sao ở bên trái
   function renderComparePanel() {
     var r1 = state.routes[0];
     var r2 = state.routes[1];
     if (!r1) { return; }
 
     if (!r2) {
-      // Khu vực đèo độc đạo không tồn tại đường vòng khả dụng khác
       var h1 = r1.hazards[0];
       infoCard.innerHTML = [
         '<div class="gar-info-head">',
@@ -727,7 +711,7 @@ document.addEventListener('DOMContentLoaded', function () {
         '  </div>',
         '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
         '</div>',
-        '<div class="gar-rec-box">Khu vực này hiện chỉ có tuyến đường chính đang ghi nhận cảnh báo sạt lở (' + h1.probPct.toFixed(1) + '%). Khuyến cáo cân nhắc tạm hoãn chuyến đi cho tới khi thời tiết ổn định.</div>',
+        '<div class="gar-rec-box">Khu vực này hiện chỉ có tuyến đường chính đang ghi nhận cảnh báo sạt lở (' + formatHazardProb(h1) + '). Khuyến cáo cân nhắc tạm hoãn chuyến đi cho tới khi thời tiết ổn định.</div>',
         '<div class="gar-why-box"><div class="gar-why-title">Vì sao có cảnh báo?</div><p class="gar-why-text">' + escapeHtml(h1.whySimple) + '</p></div>',
         '<div class="gar-decision-row">',
         '  <button type="button" class="gar-btn-continue" id="gar-keep-only">Vẫn tiếp tục đi</button>',
@@ -762,14 +746,14 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <div class="gar-compare-col' + (state.activeRouteIdx === 0 ? ' is-selected' : '') + '" data-ridx="0">',
       '    <div class="gar-compare-title">Tuyến 1 (Ngắn nhất)</div>',
       '    <div><strong>' + formatDistance(r1.distanceM) + '</strong> · ' + formatDuration(r1.durationS) + '</div>',
-      '    <div><span class="gar-badge ' + (h1Top.isPriority ? 'is-priority' : 'is-high') + '">' + h1Top.levelText + ' · ' + h1Top.probPct.toFixed(1) + '%</span></div>',
+      '    <div><span class="gar-badge ' + (h1Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h1Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h1Top)) + '</span></div>',
       '    <div style="font-size:11.5px;color:#64748b;">Số điểm cảnh báo: <strong>' + r1.hazards.length + '</strong></div>',
       '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h1Top.whySimple) + '</div>',
       '  </div>',
       '  <div class="gar-compare-col' + (state.activeRouteIdx === 1 ? ' is-selected' : '') + '" data-ridx="1">',
       '    <div class="gar-compare-title">Tuyến 2 (Thay thế)</div>',
       '    <div><strong>' + formatDistance(r2.distanceM) + '</strong> · ' + formatDuration(r2.durationS) + '</div>',
-      '    <div><span class="gar-badge ' + (h2Top.isPriority ? 'is-priority' : 'is-high') + '">' + h2Top.levelText + ' · ' + h2Top.probPct.toFixed(1) + '%</span></div>',
+      '    <div><span class="gar-badge ' + (h2Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h2Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h2Top)) + '</span></div>',
       '    <div style="font-size:11.5px;color:#64748b;">Số điểm cảnh báo: <strong>' + r2.hazards.length + '</strong></div>',
       '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h2Top.whySimple) + '</div>',
       '  </div>',
@@ -846,14 +830,12 @@ document.addEventListener('DOMContentLoaded', function () {
       state.routes = [primary, route2];
 
       if (detourHazards.length === 0) {
-        // Tuyến mới không có cảnh báo -> chuyển hẳn sang tuyến mới màu xanh dương
         state.routes = [route2];
         state.activeRouteIdx = 0;
         state.compareMode = false;
         renderMapRoutes();
         renderSafePanel(route2, true);
       } else {
-        // Cả 2 tuyến đều có cảnh báo -> hiện bảng so sánh 2 tuyến ở bên trái
         state.activeRouteIdx = 1;
         state.compareMode = true;
         renderMapRoutes();
@@ -869,7 +851,6 @@ document.addEventListener('DOMContentLoaded', function () {
     if (state.isBusy) { return; }
     closeSuggest();
 
-    // Nếu người dùng gõ chữ mà chưa bấm chọn từ dropdown -> tự động geocode luôn
     if (!state.start && startInput.value.trim()) {
       try {
         var sList = await fetchGeocode(startInput.value.trim());
