@@ -1,4 +1,4 @@
-// Biến toàn cục kết nối bản đồ với các nút chọn vùng nhanh và điểm kiểm chứng
+// Biến toàn cục kết nối bản đồ với các nút chọn vùng nhanh và bảng 12 điểm kiểm chứng
 var globalGeoAlertMap = null;
 var zoomToZone = null;
 var runGeoAlertZoneSelect = null;
@@ -56,14 +56,19 @@ document.addEventListener('DOMContentLoaded', function () {
   var todayStr   = getVnDateStr(0);
   var maxDateStr = getVnDateStr(15);
 
+  var MAX_RADIUS = 3000;
   var state = {
     lat: null,
     lon: null,
     label: '',
+    radius: 1000,
     date: todayStr
   };
 
   var marker = null;
+  var circle = null;
+  var maxRadiusMarker = null;
+  var maxRadiusLine = null;
 
   // Khởi tạo 2 LayerGroup ĐỘC LẬP — cả hai đều addTo(map) để BẬT MẶC ĐỊNH khi mở web
   var layer1Group = L.layerGroup().addTo(map); // Lớp 1: Phân vùng nguy cơ 30m
@@ -90,6 +95,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var btn             = document.getElementById('ga-search-btn');
   var list            = document.getElementById('ga-search-results');
   var resultBody      = document.getElementById('ga-result-body');
+  var radiusBtns      = document.querySelectorAll('#ga-radius-btns button');
   var toggleLayer1    = document.getElementById('ga-layer-1');
   var toggleLayer2    = document.getElementById('ga-layer-2');
   var overlayStatusEl = document.getElementById('ga-overlay-status');
@@ -190,6 +196,20 @@ document.addEventListener('DOMContentLoaded', function () {
     if (m === 'archive') { return 'Dữ liệu lịch sử (Archive)'; }
     if (m === 'forecast') { return 'Dự báo thời gian thực (Forecast)'; }
     return mode || 'Không xác định';
+  }
+
+  function formatVnUpdatedAt(isoStr) {
+    var d = isoStr ? new Date(isoStr) : new Date();
+    var safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+    return (
+      safeDate.toLocaleTimeString('vi-VN', { hour12: false }) +
+      ' ' +
+      safeDate.toLocaleDateString('vi-VN')
+    );
+  }
+
+  function formatRadius(r) {
+    return r >= 1000 ? (r / 1000) + ' km' : r + ' m';
   }
 
   function emptyMessage(text) {
@@ -418,6 +438,158 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  // --- YÊU CẦU 1: Vẽ & chọn vòng tròn bán kính ---
+  function drawCircle() {
+    if (circle) { map.removeLayer(circle); }
+    circle = L.circle([state.lat, state.lon], {
+      radius: state.radius,
+      color: '#1F4D2B',
+      weight: 2,
+      dashArray: '6 6',
+      fillColor: '#4C8C4A',
+      fillOpacity: 0.08
+    }).addTo(map);
+  }
+
+  function fitCircle() {
+    if (circle) {
+      map.fitBounds(circle.getBounds(), { padding: [40, 40], maxZoom: 15 });
+    }
+  }
+
+  function clearMaxRadiusMarker() {
+    if (maxRadiusMarker) { map.removeLayer(maxRadiusMarker); maxRadiusMarker = null; }
+    if (maxRadiusLine) { map.removeLayer(maxRadiusLine); maxRadiusLine = null; }
+  }
+
+  function updateMaxRadiusMarker(data) {
+    clearMaxRadiusMarker();
+    var mr = data && data.max_in_radius;
+    if (!mr || mr.distance_m < 25 || mr.prob_pct === null || mr.prob_pct === undefined || mr.prob_pct < 50) { return; }
+
+    var pinColor = mr.tier_code === 'red' ? '#dc2626' : '#eab308';
+    maxRadiusLine = L.polyline(
+      [[data.lat || state.lat, data.lon || state.lon], [mr.lat, mr.lon]],
+      { color: pinColor, weight: 2, dashArray: '5, 6', opacity: 0.9 }
+    ).addTo(map);
+
+    maxRadiusMarker = L.circleMarker([mr.lat, mr.lon], {
+      radius: 7,
+      color: '#111827',
+      weight: 1.5,
+      fillColor: pinColor,
+      fillOpacity: 0.95
+    })
+      .bindTooltip(
+        'Điểm nguy cơ cao nhất trong bán kính: ' + mr.prob_pct + '% (' + mr.risk_level + ')<br>' +
+        mr.location_text + ' — Dốc ' + mr.slope_deg + '°',
+        { direction: 'top' }
+      )
+      .addTo(map);
+  }
+
+  // --- YÊU CẦU 2: Giao diện kết quả điểm chọn kiểu cũ (bảng "Vì sao?") ---
+  function renderWhySection(containerEl, data) {
+    if (!containerEl || !data) { return; }
+    var cObj = data.contributions || {};
+    var feat = data.features || {};
+    var inp  = data.inputs || {};
+
+    var slopeVal = feat.slope_point_deg !== undefined
+      ? feat.slope_point_deg
+      : (inp.slope_eff_deg !== undefined && inp.slope_eff_deg !== null ? formatNum(inp.slope_eff_deg, 1) : '-');
+    var r15Val = feat.rain_15d_mm !== undefined
+      ? feat.rain_15d_mm
+      : (inp.rain_15d_mm !== undefined && inp.rain_15d_mm !== null ? formatNum(inp.rain_15d_mm, 1) : '-');
+    var r3Val = feat.rain_3d_mm !== undefined
+      ? feat.rain_3d_mm
+      : (inp.rain_3d_mm !== undefined && inp.rain_3d_mm !== null ? formatNum(inp.rain_3d_mm, 1) : '-');
+    var r1Val = (inp.rain_1d_mm !== undefined && inp.rain_1d_mm !== null) ? formatNum(inp.rain_1d_mm, 1) : null;
+    var smVal = feat.soil_moisture_pct !== undefined
+      ? feat.soil_moisture_pct
+      : (inp.sm_sat !== undefined && inp.sm_sat !== null
+          ? (Number(inp.sm_sat) <= 1.0001 ? formatNum(Number(inp.sm_sat) * 100, 1) : formatNum(inp.sm_sat, 1))
+          : '-');
+
+    var factors = (Array.isArray(data.why_factors) && data.why_factors.length > 0)
+      ? data.why_factors
+      : [
+          { key: 'slope', label: 'Độ dốc địa hình (30m)', contribution_pct: cObj.slope !== undefined ? cObj.slope : 0, value: slopeVal, unit: '°' },
+          { key: 'rain_15d', label: 'Mưa 15 ngày', contribution_pct: cObj.rain_15d !== undefined ? cObj.rain_15d : 0, value: r15Val, unit: ' mm' },
+          { key: 'rain_3d', label: 'Mưa ngắn hạn 1–3 ngày', contribution_pct: cObj.rain_3d !== undefined ? cObj.rain_3d : 0, value: r3Val, rain_1d_value: r1Val, unit: ' mm' },
+          { key: 'soil_moisture', label: 'Độ ẩm đất nền', contribution_pct: cObj.soil_moisture !== undefined ? cObj.soil_moisture : 0, value: smVal, unit: '%' }
+        ].sort(function (a, b) { return Number(b.contribution_pct) - Number(a.contribution_pct); });
+
+    var box = makeDiv('ga-why');
+    box.appendChild(makeDiv('ga-why-title', 'Vì sao có mức nguy cơ này? (4 nhóm yếu tố AI)'));
+
+    if (data.why_summary) {
+      var sumP = document.createElement('p');
+      sumP.className = 'why-summary';
+      sumP.textContent = data.why_summary;
+      box.appendChild(sumP);
+    }
+
+    factors.forEach(function (f) {
+      var pct = Math.min(Math.max(Number(f.contribution_pct) || 0, 0), 100);
+      var hasShapley = f.shapley_pp !== undefined && f.shapley_pp !== null && !Number.isNaN(Number(f.shapley_pp));
+      var shapleyNum = hasShapley ? Number(f.shapley_pp) : 0;
+      var shapleyLabel = hasShapley
+        ? ((shapleyNum >= 0 ? '+' : '') + shapleyNum.toFixed(1) + ' điểm % · chiếm ' + pct + '%')
+        : (pct > 0 ? ('chiếm ' + pct + '%') : '');
+
+      var valDisplay = (f.value !== undefined && f.value !== null ? f.value : '-') + (f.unit || '');
+      if (f.rain_1d_value !== undefined && f.rain_1d_value !== null) {
+        valDisplay = '1 ngày: ' + f.rain_1d_value + 'mm · 3 ngày: ' + (f.value !== undefined ? f.value : '-') + (f.unit || 'mm');
+      }
+
+      var item = makeDiv('ga-why-item');
+      var top = makeDiv('ga-why-top');
+      top.appendChild(makeDiv('ga-why-name', f.label + ' (' + valDisplay + ')'));
+      if (shapleyLabel) {
+        top.appendChild(makeDiv('ga-why-val', shapleyLabel));
+      }
+      item.appendChild(top);
+
+      var track = makeDiv('ga-why-track');
+      var fill = makeDiv('ga-why-fill');
+      fill.style.width = (pct > 0 ? Math.max(4, Math.round(pct)) : 0) + '%';
+      track.appendChild(fill);
+      item.appendChild(track);
+      box.appendChild(item);
+    });
+
+    containerEl.appendChild(box);
+
+    var sc = data.surface_context;
+    if (sc && typeof sc === 'object') {
+      var scBox = document.createElement('div');
+      scBox.style.cssText = 'margin-top:10px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12.5px;color:#334155;';
+
+      var scHeader = document.createElement('div');
+      scHeader.style.cssText = 'font-weight:700;color:#1e293b;margin-bottom:4px;';
+      var scVal = (sc.value !== undefined && sc.value !== null) ? (' = ' + sc.value) : '';
+      scHeader.textContent = (sc.label || 'Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài lõi AI)') + scVal;
+      scBox.appendChild(scHeader);
+
+      if (sc.status) {
+        var scStatus = document.createElement('div');
+        scStatus.style.cssText = 'font-weight:600;color:#0f766e;margin-bottom:2px;';
+        scStatus.textContent = 'Trạng thái lớp phủ: ' + sc.status;
+        scBox.appendChild(scStatus);
+      }
+
+      if (sc.note) {
+        var scNote = document.createElement('div');
+        scNote.style.cssText = 'color:#475569;line-height:1.4;';
+        scNote.textContent = sc.note;
+        scBox.appendChild(scNote);
+      }
+
+      containerEl.appendChild(scBox);
+    }
+  }
+
   function renderPointUnavailableWarning(detailMsg) {
     var msg = detailMsg || 'Chưa đủ dữ liệu khí tượng để đánh giá điểm này';
 
@@ -436,15 +608,15 @@ document.addEventListener('DOMContentLoaded', function () {
     slot.className = 'ga-risk';
 
     var warnBox = document.createElement('div');
-    warnBox.style.cssText = 'padding:11px 13px;border-radius:9px;background:#fff7ed;border:1.5px solid #ea580c;color:#7c2d12;font-size:13px;line-height:1.45;';
+    warnBox.style.cssText = 'padding:12px 14px;border-radius:10px;background:#fff7ed;border:1.5px solid #ea580c;color:#4b5563;font-size:13.5px;line-height:1.5;';
 
     var titleEl = document.createElement('div');
-    titleEl.style.cssText = 'font-weight:700;margin-bottom:3px;';
-    titleEl.textContent = '⚠️ Chưa đủ dữ liệu khí tượng để đánh giá điểm này';
+    titleEl.style.cssText = 'font-weight:700;color:#c2410c;margin-bottom:4px;';
+    titleEl.textContent = '⚠️ ' + msg;
 
     var subEl = document.createElement('div');
-    subEl.style.cssText = 'font-size:12px;color:#475569;';
-    subEl.textContent = msg;
+    subEl.style.cssText = 'font-weight:600;color:#374151;font-size:12.5px;';
+    subEl.textContent = 'Chưa thể đánh giá nguy cơ — không dùng làm căn cứ lưu thông.';
 
     warnBox.appendChild(titleEl);
     warnBox.appendChild(subEl);
@@ -452,16 +624,31 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function renderPredictionResult(data) {
-    var probText = formatPct(data.prob);
+    var rawProb = (data.prob !== undefined && data.prob !== null) ? data.prob : data.prob_point_pct;
+    var hasValidProb = rawProb !== undefined && rawProb !== null && !Number.isNaN(Number(rawProb));
+    var probPctNum = hasValidProb ? (Number(rawProb) <= 1.0001 ? Number(rawProb) * 100 : Number(rawProb)) : null;
+    var probText = hasValidProb ? formatPct(rawProb) : '';
     var stdText  = (data.std !== undefined && data.std !== null) ? (' ± ' + formatPct(data.std)) : '';
     var probFull = probText + stdText;
 
     var tier      = data.tier || {};
-    var tierLabel = tier.label || 'Đánh giá';
+    var tierCode  = String(tier.code || data.tier_code || '').toLowerCase();
+    var tierLabel = tier.label || data.risk_level || 'Thấp';
     var tierColor = tier.color || '#16a34a';
-    var tierCode  = String(tier.code || '').toLowerCase();
-    var isWater   = tierCode === 'water' || (Number(data.prob) === 0 && tierLabel.toLowerCase().indexOf('nước') !== -1);
+    var isWater   = Boolean(data.is_water) || tierCode === 'water' || (probPctNum === 0 && tierLabel.toLowerCase().indexOf('nước') !== -1);
     var badgeBg   = isWater ? '#0284c7' : tierColor;
+
+    var headCls = 'ga-risk-low';
+    var badgeText = hasValidProb ? (tierLabel + ' — ' + probFull) : tierLabel;
+
+    if (isWater) {
+      headCls = 'ga-risk-water';
+      badgeText = 'Mặt nước — 0%';
+    } else if (tierCode === 'red' || tierCode === 'high' || tierCode === 'core' || tierCode === 'priority' || data.risk_level === 'Cao' || (probPctNum !== null && probPctNum >= 85)) {
+      headCls = 'ga-risk-high';
+    } else if (tierCode === 'yellow' || tierCode === 'medium' || tierCode === 'warning' || data.risk_level === 'Trung bình' || (probPctNum !== null && probPctNum >= 55)) {
+      headCls = 'ga-risk-mid';
+    }
 
     var inputs     = data.inputs || {};
     var slopeText  = (inputs.slope_eff_deg !== undefined && inputs.slope_eff_deg !== null) ? (formatNum(inputs.slope_eff_deg, 1) + '°') : '-';
@@ -472,14 +659,14 @@ document.addEventListener('DOMContentLoaded', function () {
     var smSatText  = (smSatRaw !== undefined && smSatRaw !== null)
       ? (Number(smSatRaw) <= 1.0001 ? formatPct(smSatRaw) : (formatNum(smSatRaw, 1) + '%'))
       : '-';
-    var sourceText = formatSourceMode(data.source_mode);
+    var sourceText = formatSourceMode(data.source_mode || data.source);
 
     // Hiển thị Popup trực tiếp tại điểm click trên bản đồ
     if (marker) {
       var popupHtml = [
         '<div style="font-size:13px;line-height:1.45;min-width:230px;">',
         '  <div style="font-weight:800;font-size:14px;color:' + escapeHtml(badgeBg) + ';margin-bottom:5px;">',
-        '    ' + escapeHtml(tierLabel) + ' — ' + escapeHtml(probFull),
+        '    ' + escapeHtml(badgeText),
         '  </div>',
         '  <div><b>Độ dốc hiệu dụng:</b> ' + escapeHtml(slopeText) + '</div>',
         '  <div><b>Mưa 1d / 3d / 15d:</b> ' + escapeHtml(r1Text + ' / ' + r3Text + ' / ' + r15Text) + '</div>',
@@ -490,23 +677,22 @@ document.addEventListener('DOMContentLoaded', function () {
       marker.bindPopup(popupHtml).openPopup();
     }
 
-    // Hiển thị chi tiết ở bảng cột bên phải
+    // Hiển thị chi tiết ở bảng cột bên phải theo giao diện cũ
     var slot = document.getElementById('ga-risk-slot');
     if (!slot) { return; }
     slot.innerHTML = '';
     slot.className = 'ga-risk';
 
-    var head = document.createElement('div');
-    head.style.cssText = 'padding:10px 12px;border-radius:9px;color:#ffffff;font-weight:800;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;background:' + badgeBg + ';';
-    head.appendChild(makeDiv('', tierLabel + (data.is_priority_hotspot ? ' ★' : '')));
-    head.appendChild(makeDiv('', probFull));
+    var head = makeDiv('ga-risk-head ' + headCls);
+    head.appendChild(makeDiv('ga-risk-label', 'Nguy cơ sạt lở tại điểm'));
+    head.appendChild(makeDiv('ga-risk-level', badgeText));
     slot.appendChild(head);
 
-    if (data.is_priority_hotspot) {
-      var hotNote = document.createElement('div');
-      hotNote.style.cssText = 'margin-top:7px;padding:6px 10px;border-radius:7px;background:#fef2f2;border:1px solid #fecaca;color:#8f0d14;font-size:12px;font-weight:700;';
-      hotNote.textContent = '★ Thuộc vùng Lõi / Điểm nóng ưu tiên cảnh báo';
-      slot.appendChild(hotNote);
+    if (data.data_status === 'stale_same_location') {
+      var staleBadge = document.createElement('div');
+      staleBadge.style.cssText = 'margin:8px 0;padding:7px 10px;border-radius:8px;background:#fffbeb;border:1px solid #f59e0b;color:#b45309;font-size:12.5px;font-weight:600;';
+      staleBadge.textContent = '⏱️ Đang dùng dữ liệu cache trễ (< 3h) tại đúng vị trí này';
+      slot.appendChild(staleBadge);
     }
 
     var recText = data.recommendation || data.message;
@@ -514,20 +700,23 @@ document.addEventListener('DOMContentLoaded', function () {
       slot.appendChild(makeDiv('ga-rec-box', recText));
     }
 
-    var physBox = document.createElement('div');
-    physBox.className = 'ga-phys-box';
-    physBox.innerHTML = [
-      '<div class="ga-phys-title">Thông số vật lý tại điểm (30m)</div>',
-      '<div class="ga-phys-grid">',
-      '  <div class="ga-phys-item"><span class="ga-phys-label">Độ dốc hiệu dụng</span><span class="ga-phys-val">' + escapeHtml(slopeText) + '</span></div>',
-      '  <div class="ga-phys-item"><span class="ga-phys-label">Bão hòa ẩm đất (SM_Sat)</span><span class="ga-phys-val">' + escapeHtml(smSatText) + '</span></div>',
-      '  <div class="ga-phys-item"><span class="ga-phys-label">Mưa 1 ngày / 3 ngày</span><span class="ga-phys-val">' + escapeHtml(r1Text + ' / ' + r3Text) + '</span></div>',
-      '  <div class="ga-phys-item"><span class="ga-phys-label">Mưa tích lũy 15 ngày</span><span class="ga-phys-val">' + escapeHtml(r15Text) + '</span></div>',
-      '</div>'
-    ].join('');
-    slot.appendChild(physBox);
+    var mr = data.max_in_radius;
+    if (mr && mr.prob_pct !== null && mr.prob_pct !== undefined) {
+      var isHighRef = Number(mr.prob_pct) >= 50;
+      var refBox = makeDiv('ga-max-ref' + (isHighRef ? '' : ' is-safe'));
+      refBox.appendChild(makeDiv('ga-max-ref-title', 'Tham khảo trong bán kính'));
+      refBox.appendChild(makeDiv('', 'Cao nhất trong bán kính: ' + mr.prob_pct + '% (' + mr.risk_level + ')'));
+      refBox.appendChild(makeDiv('', 'Vị trí: ' + mr.location_text + ' — Dốc ' + mr.slope_deg + '° (' + Number(mr.lat).toFixed(5) + ', ' + Number(mr.lon).toFixed(5) + ')'));
+      slot.appendChild(refBox);
+    } else if (data.prob_max_radius_pct !== undefined && data.prob_max_radius_pct !== null) {
+      slot.appendChild(row('Cao nhất trong bán kính', Number(data.prob_max_radius_pct).toFixed(1) + '%'));
+    }
 
-    slot.appendChild(row('Nguồn dữ liệu', sourceText));
+    updateMaxRadiusMarker(data);
+    renderWhySection(slot, data);
+
+    slot.appendChild(row('Cập nhật', formatVnUpdatedAt(data.updated_at)));
+    slot.appendChild(row('Nguồn', sourceText));
   }
 
   function renderSelection(statusText) {
@@ -539,6 +728,9 @@ document.addEventListener('DOMContentLoaded', function () {
     resultBody.appendChild(name);
     resultBody.appendChild(row('Tọa độ', state.lat.toFixed(5) + ', ' + state.lon.toFixed(5)));
     resultBody.appendChild(row('Ngày đánh giá', state.date));
+    resultBody.appendChild(row('Bán kính', formatRadius(state.radius)));
+    var area = Math.PI * state.radius * state.radius / 1e6;
+    resultBody.appendChild(row('Diện tích khảo sát', area.toFixed(2) + ' km²'));
 
     var pending = document.createElement('div');
     pending.className = 'ga-pending';
@@ -558,6 +750,7 @@ document.addEventListener('DOMContentLoaded', function () {
     isPredicting = disabled;
     if (btn) { btn.disabled = disabled; }
     if (dateInput) { dateInput.disabled = disabled; }
+    radiusBtns.forEach(function (b) { b.disabled = disabled; });
   }
 
   // Chấm 1 điểm bất kỳ: POST /api/predict-point
@@ -598,6 +791,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var token = ++predictToken;
     setControlsDisabled(true);
+    clearMaxRadiusMarker();
     renderSelection('Đang phân tích dữ liệu tại điểm...');
 
     var coldTimer = setTimeout(function () {
@@ -631,7 +825,7 @@ document.addEventListener('DOMContentLoaded', function () {
       });
   }
 
-  function setPoint(lat, lon, label, zoomLevel) {
+  function setPoint(lat, lon, label, shouldFit, zoomLevel) {
     if (!tinhBounds.contains([lat, lon])) {
       emptyMessage('Vị trí này nằm ngoài khu vực Lâm Đồng mà GEOALERT hỗ trợ.');
       return;
@@ -643,20 +837,24 @@ document.addEventListener('DOMContentLoaded', function () {
     if (marker) { map.removeLayer(marker); }
     marker = L.marker([state.lat, state.lon], { icon: pinIcon }).addTo(map);
 
+    drawCircle();
     if (zoomLevel) {
       map.flyTo([state.lat, state.lon], zoomLevel, { duration: 0.9 });
+    } else if (shouldFit) {
+      fitCircle();
     }
     runPredict();
   }
 
   window.runGeoAlertZoneSelect = function (lat, lon, zoom, label) {
     if (isPredicting) { return; }
-    setPoint(Number(lat), Number(lon), label || 'Khu vực chọn nhanh', Number(zoom) || 15);
+    setPoint(Number(lat), Number(lon), label || 'Khu vực chọn nhanh', false, Number(zoom) || 15);
   };
   runGeoAlertZoneSelect = window.runGeoAlertZoneSelect;
   window.zoomToZone = window.runGeoAlertZoneSelect;
   zoomToZone = window.runGeoAlertZoneSelect;
 
+  // --- YÊU CẦU 3: Kết nối bảng 12 mốc kiểm chứng ---
   window.runGeoAlertVerificationPoint = function (item) {
     if (!item || isPredicting) { return; }
     var targetDate = item.date || getVnDateStr(0);
@@ -665,19 +863,21 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     state.date = targetDate;
     loadMapByDate(targetDate);
-    setPoint(Number(item.lat), Number(item.lon), item.label, 15);
+    setPoint(Number(item.lat), Number(item.lon), item.label, false, 15);
   };
   runGeoAlertVerificationPoint = window.runGeoAlertVerificationPoint;
 
   function clearPoint() {
     predictToken++;
     setControlsDisabled(false);
+    clearMaxRadiusMarker();
     if (marker) { map.removeLayer(marker); marker = null; }
+    if (circle) { map.removeLayer(circle); circle = null; }
     state.lat = null;
     state.lon = null;
     state.label = '';
     if (input) { input.value = ''; }
-    emptyMessage('Bấm lên bản đồ hoặc tìm địa điểm/tọa độ để xem xác suất sạt lở (± độ bất định) và thông số vật lý.');
+    emptyMessage('Bấm lên bản đồ, chọn chấm trọng điểm hoặc chọn mốc kiểm chứng để xem mức nguy cơ.');
   }
 
   // Nút định vị GPS hiện tại
@@ -717,7 +917,7 @@ document.addEventListener('DOMContentLoaded', function () {
             emptyMessage('Vị trí GPS hiện tại của bạn (' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ') đang nằm ngoài phạm vi tỉnh Lâm Đồng.');
             return;
           }
-          setPoint(lat, lon, 'Vị trí hiện tại của bạn', 15);
+          setPoint(lat, lon, 'Vị trí hiện tại của bạn', true, null);
         },
         function (err) {
           if (err.code === 1) {
@@ -735,7 +935,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
   map.on('click', function (e) {
     if (isPredicting) { return; }
-    setPoint(e.latlng.lat, e.latlng.lng, '', null);
+    setPoint(e.latlng.lat, e.latlng.lng, '', false, null);
+  });
+
+  // Sự kiện chọn nút bán kính (#ga-radius-btns)
+  radiusBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (isPredicting) { return; }
+      var r = parseInt(b.getAttribute('data-r'), 10);
+      if (!r || r > MAX_RADIUS) { return; }
+      radiusBtns.forEach(function (x) { x.classList.remove('is-active'); });
+      b.classList.add('is-active');
+      state.radius = r;
+      if (state.lat !== null && state.lon !== null) {
+        drawCircle();
+        fitCircle();
+        runPredict();
+      }
+    });
   });
 
   function applyHemisphere(val, dir, isLat, isVietnamese) {
@@ -799,7 +1016,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var coords = parseCoordinates(q);
     if (coords) {
       var coordLabel = 'Tọa độ: ' + coords.lat.toFixed(6) + ', ' + coords.lon.toFixed(6);
-      setPoint(coords.lat, coords.lon, coordLabel, 15);
+      setPoint(coords.lat, coords.lon, coordLabel, true, 15);
       return;
     }
 
@@ -827,7 +1044,7 @@ document.addEventListener('DOMContentLoaded', function () {
           li.addEventListener('click', function () {
             list.innerHTML = '';
             input.value = label;
-            setPoint(geomCoords[1], geomCoords[0], label, 15);
+            setPoint(geomCoords[1], geomCoords[0], label, true, null);
           });
           list.appendChild(li);
         });
