@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="max-image-preview:large">
+  <title>Cảnh báo tuyến đường – GEOALERT</title>
+  <link rel="dns-prefetch" href="//unpkg.com">
+  <link rel="stylesheet" id="leaflet-css-css" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css?ver=1.9.4" media="all">
+  <link rel="stylesheet" id="geoalert-style-css" href="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-style.css?ver=1792836970" media="all">
+  <link rel="canonical" href="https://benkz15.github.io/GEOALERT/canh-bao-tuyen-duong/">
+
+  <style id="wp-block-navigation-inline-css">
+    .wp-block-site-title{box-sizing:border-box;font-weight:700;letter-spacing:-.5px}
+    .wp-block-site-title a{color:inherit;text-decoration:none}
+    .wp-block-navigation{position:relative;font-size:clamp(1rem,1rem + ((1vw - .2rem) * .196),1.125rem)}
+    .wp-block-navigation ul{margin:0;padding:0;list-style:none}
+    .wp-block-navigation__container{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:1.2rem}
+    .wp-block-navigation-item{display:flex;align-items:center;position:relative}
+    .wp-block-navigation-item__content{display:block;color:inherit;text-decoration:none}
+    .wp-block-navigation__responsive-container-open,.wp-block-navigation__responsive-container-close{display:none;background:transparent;border:none;cursor:pointer;color:currentColor}
+    .wp-block-group{box-sizing:border-box}
+    .is-layout-flex{display:flex;flex-wrap:wrap;align-items:center}
+    .is-nowrap{flex-wrap:nowrap}
+    .is-content-justification-space-between{justify-content:space-between}
+    .is-content-justification-right{justify-content:flex-end}
+    .alignwide{max-width:1340px;margin-left:auto;margin-right:auto}
+    .has-global-padding{padding-left:clamp(20px,4vw,50px);padding-right:clamp(20px,4vw,50px)}
+    @media (max-width:760px){
+      .wp-block-navigation__container{gap:.65rem;font-size:14px}
+      .is-nowrap{flex-wrap:wrap;gap:10px}
+    }
+  </style>
+
+  <style class="wp-fonts-local">
+    @font-face{font-family:Manrope;font-style:normal;font-weight:200 800;font-display:fallback;src:url('https://benkz15.github.io/GEOALERT/wp-content/themes/twentytwentyfive/assets/fonts/manrope/Manrope-VariableFont_wght.woff2') format('woff2');}
+  </style>
+
+  <style id="geoalert-route-css">
+    body {
+      margin: 0;
+      font-family: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #111111;
+    }
+    .gar-page-main {
+      padding: 18px 0 42px;
+    }
+    .gar-page-title {
+      text-align: center;
+      color: #1F4D2B;
+      font-size: clamp(1.7rem, 2.5vw, 2.3rem);
+      font-weight: 700;
+      margin: 6px 0 16px;
+    }
+    .gar-shell {
+      position: relative;
+      width: 100%;
+      max-width: 1380px;
+      margin: 0 auto;
+      height: 76vh;
+      min-height: 580px;
+      max-height: 820px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #d9e2dc;
+      box-shadow: 0 8px 26px rgba(15, 23, 42, 0.08);
+      background: #e5ece7;
+    }
+    #gar-map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Cột nổi bên trái kiểu Google Maps (Thanh nhập lộ trình + Bảng chi tiết/so sánh ngay bên dưới) */
+    .gar-left-stack {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      bottom: 14px;
+      width: 390px;
+      max-width: calc(100% - 28px);
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .gar-card {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.97);
+      border-radius: 14px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.16);
+      border: 1px solid rgba(203, 213, 225, 0.85);
+      backdrop-filter: blur(6px);
+    }
+
+    /* Card 1: Thanh nhập Điểm đi - Điểm đến */
+    .gar-search-card {
+      padding: 12px 14px 10px;
+      flex-shrink: 0;
+    }
+    .gar-search-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .gar-search-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #1F4D2B;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .gar-live-pill {
+      font-size: 11px;
+      font-weight: 700;
+      color: #15803d;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .gar-inputs-wrap {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .gar-inputs-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+    .gar-field {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 5px 8px;
+      transition: border-color .15s, background .15s;
+    }
+    .gar-field:focus-within {
+      border-color: #1F4D2B;
+      background: #ffffff;
+    }
+    .gar-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .gar-dot.is-start {
+      background: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+    }
+    .gar-dot.is-end {
+      background: #ea4335;
+      box-shadow: 0 0 0 3px rgba(234, 67, 53, 0.2);
+    }
+    .gar-field input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 13px;
+      color: #0f172a;
+      font-family: inherit;
+    }
+    .gar-icon-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      cursor: pointer;
+      padding: 3px 5px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .gar-icon-btn:hover {
+      background: #e2e8f0;
+      color: #1F4D2B;
+    }
+    .gar-swap-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .gar-swap-btn:hover {
+      background: #f1f5f9;
+      border-color: #1F4D2B;
+      color: #1F4D2B;
+    }
+
+    /* Danh sách gợi ý địa điểm */
+    .gar-suggest-list {
+      list-style: none;
+      margin: 6px 0 0;
+      padding: 0;
+      max-height: 170px;
+      overflow-y: auto;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      display: none;
+    }
+    .gar-suggest-list.is-open { display: block; }
+    .gar-suggest-list li {
+      padding: 8px 10px;
+      font-size: 12.5px;
+      color: #1e293b;
+      cursor: pointer;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .gar-suggest-list li:last-child { border-bottom: none; }
+    .gar-suggest-list li:hover { background: #f0f7f2; color: #1F4D2B; }
+
+    .gar-actions-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 9px;
+    }
+    .gar-btn-primary {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 9px;
+      background: #1F4D2B;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .gar-btn-primary:hover { background: #16381f; }
+    .gar-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .gar-btn-ghost {
+      padding: 8px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      background: #ffffff;
+      color: #475569;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .gar-btn-ghost:hover { background: #f8fafc; color: #0f172a; }
+    .gar-tip {
+      margin: 7px 0 0;
+      font-size: 11.5px;
+      color: #64748b;
+      line-height: 1.35;
+    }
+
+    /* Card 2: Bảng thông tin / cảnh báo / so sánh ngay bên dưới thanh tìm kiếm */
+    .gar-info-card {
+      padding: 13px 14px;
+      overflow-y: auto;
+      display: none;
+      flex: 0 1 auto;
+    }
+    .gar-info-card.is-open { display: block; }
+    .gar-info-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .gar-close-panel {
+      border: none;
+      background: #f1f5f9;
+      color: #475569;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .gar-close-panel:hover { background: #e2e8f0; color: #0f172a; }
+
+    .gar-route-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: #334155;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+    }
+    .gar-route-meta strong { color: #0f172a; }
+
+    .gar-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.2px;
+    }
+    .gar-badge.is-priority { background: #b91028; }
+    .gar-badge.is-high { background: #ea580c; }
+    .gar-badge.is-safe { background: #16a34a; }
+
+    .gar-rec-box {
+      padding: 9px 11px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      margin-bottom: 10px;
+      border-left: 3.5px solid #dc2626;
+      background: #fef2f2;
+      color: #7f1d1d;
+    }
+    .gar-rec-box.is-high {
+      border-left-color: #ea580c;
+      background: #fff7ed;
+      color: #7c2d12;
+    }
+    .gar-rec-box.is-safe {
+      border-left-color: #16a34a;
+      background: #f0fdf4;
+      color: #14532d;
+    }
+
+    .gar-why-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 9px 11px;
+      margin-bottom: 12px;
+    }
+    .gar-why-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 5px;
+    }
+    .gar-why-text {
+      font-size: 12.5px;
+      color: #334155;
+      line-height: 1.45;
+      margin: 0 0 7px;
+    }
+    .gar-factor-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .gar-factor-chip {
+      font-size: 11.5px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #1e293b;
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    /* Nút chọn điểm cảnh báo khi trên tuyến có > 1 tam giác */
+    .gar-hazard-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 9px;
+    }
+    .gar-hazard-tab {
+      border: 1px solid #fca5a5;
+      background: #fff5f5;
+      color: #991b1b;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .gar-hazard-tab.is-active {
+      background: #b91028;
+      border-color: #b91028;
+      color: #ffffff;
+    }
+
+    /* 2 nút hành động: Tiếp tục đi / Đổi tuyến đường */
+    .gar-decision-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .gar-btn-continue {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1.5px solid #334155;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .gar-btn-continue:hover { background: #f1f5f9; }
+    .gar-btn-reroute {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .gar-btn-reroute:hover { background: #1d4ed8; }
+    .gar-btn-reroute:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* Bảng so sánh 2 tuyến khi cả 2 tuyến đều có cảnh báo */
+    .gar-compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .gar-compare-col {
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 9px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .gar-compare-col.is-selected {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+      background: #f8fbff;
+    }
+    .gar-compare-title {
+      font-weight: 800;
+      font-size: 12.5px;
+      color: #0f172a;
+    }
+    .gar-compare-why {
+      font-size: 11.5px;
+      color: #475569;
+      background: #f8fafc;
+      border-radius: 6px;
+      padding: 6px;
+      border: 1px solid #e2e8f0;
+      flex: 1;
+    }
+
+    /* Nhãn thời gian / khoảng cách giống Google Maps ngay trên tuyến đường */
+    .gar-route-pill {
+      background: #ffffff;
+      border: 1.5px solid #2563eb;
+      border-radius: 8px;
+      padding: 4px 8px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+      font-size: 12px;
+      font-weight: 800;
+      color: #1e3a8a;
+      white-space: nowrap;
+      line-height: 1.25;
+      text-align: center;
+    }
+    .gar-route-pill.is-alt {
+      border-color: #94a3b8;
+      color: #475569;
+      font-weight: 700;
+    }
+    .gar-route-pill small {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #475569;
+    }
+
+    /* Icon tam giác cảnh báo nhấp nháy */
+    @keyframes garPulse {
+      0%   { transform: scale(0.92); opacity: 0.92; }
+      70%  { transform: scale(1.55); opacity: 0; }
+      100% { transform: scale(0.92); opacity: 0; }
+    }
+    .gar-pulse-ring {
+      position: absolute;
+      top: -5px;
+      left: -5px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(220, 38, 38, 0.45);
+      animation: garPulse 1.5s infinite;
+      pointer-events: none;
+    }
+    .gar-tri-wrap {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gar-loading {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      color: #1F4D2B;
+      font-weight: 600;
+    }
+    .gar-spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid #cbd5e1;
+      border-top-color: #1F4D2B;
+      border-radius: 50%;
+      animation: garSpin .75s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes garSpin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 768px) {
+      .gar-shell {
+        height: auto;
+        min-height: 0;
+        max-height: none;
+        display: flex;
+        flex-direction: column;
+      }
+      .gar-left-stack {
+        position: static;
+        width: 100%;
+        max-width: none;
+        padding: 10px;
+        box-sizing: border-box;
+        background: #f8fafc;
+        pointer-events: auto;
+      }
+      #gar-map {
+        height: 55vh;
+        min-height: 380px;
+      }
+      .gar-compare-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body class="wp-singular page-template-default page wp-embed-responsive wp-theme-twentytwentyfive">
+<div class="wp-site-blocks">
+
+  <!-- HEADER ĐỒNG BỘ 5 MỤC MENU -->
+  <header class="wp-block-template-part">
+    <div class="wp-block-group alignfull is-layout-flow wp-block-group-is-layout-flow">
+      <div class="wp-block-group has-global-padding is-layout-constrained wp-block-group-is-layout-constrained">
+        <div class="wp-block-group alignwide is-content-justification-space-between is-nowrap is-layout-flex wp-container-core-group-is-layout-ec1e7a1e wp-block-group-is-layout-flex" style="padding-top:20px;padding-bottom:20px">
+          <p class="wp-block-site-title"><a href="https://benkz15.github.io/GEOALERT/" target="_self" rel="home">GEOALERT</a></p>
+          <div class="wp-block-group is-content-justification-right is-nowrap is-layout-flex wp-container-core-group-is-layout-fbffc046 wp-block-group-is-layout-flex">
+            <nav class="is-responsive items-justified-right wp-block-navigation is-content-justification-right is-layout-flex wp-container-core-navigation-is-layout-6e943505 wp-block-navigation-is-layout-flex">
+              <ul class="wp-block-navigation__container is-responsive items-justified-right wp-block-navigation">
+                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/"><span class="wp-block-navigation-item__label">Trang chủ</span></a></li>
+                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/ban-do-nguy-co/"><span class="wp-block-navigation-item__label">Bản đồ nguy cơ</span></a></li>
+                <li class="wp-block-navigation-item current-menu-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/canh-bao-tuyen-duong/" aria-current="page"><span class="wp-block-navigation-item__label">Cảnh báo tuyến đường</span></a></li>
+                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/phuong-phap-va-gioi-han/"><span class="wp-block-navigation-item__label">Phương pháp và giới hạn</span></a></li>
+                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/gioi-thieu/"><span class="wp-block-navigation-item__label">Giới thiệu</span></a></li>
+              </ul>
+            </nav>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- NỘI DUNG CHÍNH -->
+  <main class="gar-page-main has-global-padding">
+    <h1 class="gar-page-title">Cảnh báo tuyến đường</h1>
+
+    <div class="gar-shell">
+      <!-- Khối bên trái: Thanh tìm kiếm + Bảng cảnh báo / So sánh tuyến ngay bên dưới -->
+      <div class="gar-left-stack" id="gar-left-stack">
+        <div class="gar-card gar-search-card">
+          <div class="gar-search-head">
+            <span class="gar-search-title">🚗 Kiểm tra lộ trình sạt lở</span>
+            <span class="gar-live-pill">Trực tiếp (Hiện tại)</span>
+          </div>
+
+          <div class="gar-inputs-wrap">
+            <div class="gar-inputs-col">
+              <div class="gar-field">
+                <span class="gar-dot is-start"></span>
+                <input type="text" id="gar-start-input" placeholder="Chọn điểm đi hoặc tọa độ..." autocomplete="off">
+                <button type="button" id="gar-gps-btn" class="gar-icon-btn" title="Dùng vị trí GPS hiện tại">🎯</button>
+              </div>
+              <div class="gar-field">
+                <span class="gar-dot is-end"></span>
+                <input type="text" id="gar-end-input" placeholder="Chọn điểm đến hoặc tọa độ..." autocomplete="off">
+              </div>
+            </div>
+            <button type="button" id="gar-swap-btn" class="gar-swap-btn" title="Đảo điểm đi và điểm đến">⇅</button>
+          </div>
+
+          <ul id="gar-suggest-list" class="gar-suggest-list"></ul>
+
+          <div class="gar-actions-row">
+            <button type="button" id="gar-go-btn" class="gar-btn-primary">Tìm đường &amp; Quét sạt lở</button>
+            <button type="button" id="gar-clear-btn" class="gar-btn-ghost">Xóa</button>
+          </div>
+          <p class="gar-tip">Mẹo: Gõ tên địa điểm/tọa độ hoặc bấm trực tiếp lên bản đồ để đặt Điểm đi và Điểm đến.</p>
+        </div>
+
+        <!-- Bảng chi tiết điểm sạt lở / khuyến cáo / so sánh 2 tuyến nằm ngay dưới thanh tìm kiếm -->
+        <div class="gar-card gar-info-card" id="gar-info-card"></div>
+      </div>
+
+      <!-- Bản đồ toàn khung -->
+      <div id="gar-map"></div>
+    </div>
+  </main>
+
+  <!-- FOOTER ĐỒNG BỘ -->
+  <footer class="wp-block-template-part">
+    <div class="wp-block-group has-global-padding is-layout-constrained" style="padding-top:36px;padding-bottom:36px">
+      <div class="wp-block-group alignwide">
+        <h2 class="wp-block-site-title" style="margin:0 0 6px;font-size:1.3rem"><a href="https://benkz15.github.io/GEOALERT/" target="_self" rel="home">GEOALERT</a></h2>
+        <p style="margin:0 0 6px;font-size:14px;color:#475569">Giám sát lớp phủ thực vật và đánh giá nguy cơ sạt lở – Lâm Đồng</p>
+        <p class="ga-footer-note" style="margin:0;font-size:13px;color:#64748b">© 2026 GEOALERT · Nguyễn Quang Huy &amp; Phạm Ngọc Vinh Phú.</p>
+      </div>
+    </div>
+  </footer>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js?ver=1.9.4"></script>
+<script src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-route.js?ver=20261203"></script>
+</body>
+</html>
