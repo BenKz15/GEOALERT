@@ -122,8 +122,8 @@ document.addEventListener('DOMContentLoaded', function () {
   function buildOutOfProvinceNoticeHtml(hasOutOfProvince) {
     if (!hasOutOfProvince) { return ''; }
     return [
-      '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b;border-left:4px solid #d97706;color:#78350f;font-size:12.5px;line-height:1.5;box-shadow:0 2px 6px rgba(217,119,6,0.08);">',
-      '  <div style="font-weight:800;font-size:13px;color:#b45309;margin-bottom:3px;display:flex;align-items:center;gap:6px;">',
+      '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1.5px solid #b91c1c;border-left:4px solid #b91c1c;color:#7f1d1d;font-size:12.5px;line-height:1.5;box-shadow:0 2px 6px rgba(185,28,28,0.08);">',
+      '  <div style="font-weight:800;font-size:13px;color:#b91c1c;margin-bottom:3px;display:flex;align-items:center;gap:6px;">',
       '    <span>⚠️</span><span>Phạm vi áp dụng: Chỉ trong tỉnh Lâm Đồng</span>',
       '  </div>',
       '  <div>Hệ thống GEOALERT hiện chỉ áp dụng đánh giá và cảnh báo sạt lở tại khu vực <strong>tỉnh Lâm Đồng</strong>. Tuyến đường bạn chọn có đoạn nằm ngoài ranh giới tỉnh nên phần ngoài phạm vi chưa được quét dự báo.</div>',
@@ -632,12 +632,12 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <span>Quãng đường: <strong>' + formatDistance(route.distanceM) + '</strong></span>',
       '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
       '</div>',
-      '<div class="gar-rec-box is-safe">',
+      buildOutOfProvinceNoticeHtml(route.hasOutOfProvince),
+      '<div class="gar-rec-box is-safe" style="color:#166534;border:1.5px solid #166534;border-left:4px solid #166534;border-radius:10px;">',
       isRerouted
         ? 'Đã chuyển sang tuyến đường ngắn nhất tránh khu vực có cảnh báo sạt lở cao. Quét dọc tuyến mới hiện chưa ghi nhận điểm nguy cơ cao (≥ 85%).'
         : 'Không ghi nhận điểm dự báo sạt lở đạt ngưỡng nguy hiểm (≥ 85%) dọc tuyến đường đã chọn ở thời điểm hiện tại. Vui lòng vẫn quan sát thực tế khi lưu thông qua đèo dốc.',
-      '</div>',
-      buildOutOfProvinceNoticeHtml(route.hasOutOfProvince)
+      '</div>'
     ].join('');
     infoCard.classList.add('is-open');
     bindCloseBtn();
@@ -677,13 +677,13 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <span>Tọa độ: <strong>' + h.lat.toFixed(4) + ', ' + h.lon.toFixed(4) + '</strong></span>',
       '</div>',
       tabsHtml,
+      buildOutOfProvinceNoticeHtml(route.hasOutOfProvince),
       '<div class="gar-rec-box' + recCls + '">' + escapeHtml(h.recommendation) + '</div>',
       '<div class="gar-why-box">',
       '  <div class="gar-why-title">Vì sao có mức dự báo này?</div>',
       '  <p class="gar-why-text">' + escapeHtml(h.whySimple) + '</p>',
       (chipsHtml ? ('  <div class="gar-factor-chips">' + chipsHtml + '</div>') : ''),
       '</div>',
-      buildOutOfProvinceNoticeHtml(route.hasOutOfProvince),
       '<div class="gar-decision-row">',
       '  <button type="button" class="gar-btn-continue" id="gar-btn-continue">Tiếp tục đi</button>',
       '  <button type="button" class="gar-btn-reroute" id="gar-btn-reroute">Đổi tuyến đường</button>',
@@ -714,8 +714,8 @@ document.addEventListener('DOMContentLoaded', function () {
           '  <span>Quãng đường: <strong>' + formatDistance(route.distanceM) + '</strong></span>',
           '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
           '</div>',
-          '<p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">Bấm vào bất kỳ icon tam giác cảnh báo nào trên bản đồ để mở lại chi tiết hoặc đổi tuyến đường.</p>',
-          buildOutOfProvinceNoticeHtml(route.hasOutOfProvince)
+          buildOutOfProvinceNoticeHtml(route.hasOutOfProvince),
+          '<p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">Bấm vào bất kỳ icon tam giác cảnh báo nào trên bản đồ để mở lại chi tiết hoặc đổi tuyến đường.</p>'
         ].join('');
         bindCloseBtn();
       });
@@ -742,9 +742,9 @@ document.addEventListener('DOMContentLoaded', function () {
         '  </div>',
         '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
         '</div>',
+        buildOutOfProvinceNoticeHtml(r1.hasOutOfProvince),
         '<div class="gar-rec-box">Khu vực này hiện chỉ có tuyến đường chính đang ghi nhận cảnh báo sạt lở (' + formatHazardProb(h1) + '). Khuyến cáo cân nhắc tạm hoãn chuyến đi cho tới khi thời tiết ổn định.</div>',
         '<div class="gar-why-box"><div class="gar-why-title">Vì sao có cảnh báo?</div><p class="gar-why-text">' + escapeHtml(h1.whySimple) + '</p></div>',
-        buildOutOfProvinceNoticeHtml(r1.hasOutOfProvince),
         '<div class="gar-decision-row">',
         '  <button type="button" class="gar-btn-continue" id="gar-keep-only">Vẫn tiếp tục đi</button>',
         '  <button type="button" class="gar-btn-reroute" id="gar-postpone" style="background:#b91028;">Hoãn chuyến đi</button>',
@@ -774,6 +774,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '  </div>',
       '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
       '</div>',
+      buildOutOfProvinceNoticeHtml(anyOutOfProvince),
       '<div class="gar-rec-box">Tuyến ngắn nhất và tuyến thay thế đều đi qua khu vực có cảnh báo sạt lở. Bạn nên cân nhắc hoãn chuyến đi, hoặc đối chiếu thông tin hai tuyến bên dưới trước khi quyết định.</div>',
       '<div class="gar-compare-grid">',
       '  <div class="gar-compare-col' + (state.activeRouteIdx === 0 ? ' is-selected' : '') + '" data-ridx="0">',
@@ -791,7 +792,6 @@ document.addEventListener('DOMContentLoaded', function () {
       '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h2Top.whySimple) + '</div>',
       '  </div>',
       '</div>',
-      buildOutOfProvinceNoticeHtml(anyOutOfProvince),
       '<div class="gar-decision-row">',
       '  <button type="button" class="gar-btn-continue" id="gar-pick-r1">Chọn Tuyến 1</button>',
       '  <button type="button" class="gar-btn-reroute" id="gar-pick-r2">Chọn Tuyến 2</button>',
