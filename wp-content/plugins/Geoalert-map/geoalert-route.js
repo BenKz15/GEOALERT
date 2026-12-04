@@ -103,6 +103,34 @@ document.addEventListener('DOMContentLoaded', function () {
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  function checkRouteOutOfLamDong(coords) {
+    if (state.start && !LAM_DONG_BOUNDS.contains([state.start.lat, state.start.lon])) {
+      return true;
+    }
+    if (state.end && !LAM_DONG_BOUNDS.contains([state.end.lat, state.end.lon])) {
+      return true;
+    }
+    if (!Array.isArray(coords) || !coords.length) { return false; }
+    for (var i = 0; i < coords.length; i++) {
+      if (!LAM_DONG_BOUNDS.contains(coords[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function buildOutOfProvinceNoticeHtml(hasOutOfProvince) {
+    if (!hasOutOfProvince) { return ''; }
+    return [
+      '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b;border-left:4px solid #d97706;color:#78350f;font-size:12.5px;line-height:1.5;box-shadow:0 2px 6px rgba(217,119,6,0.08);">',
+      '  <div style="font-weight:800;font-size:13px;color:#b45309;margin-bottom:3px;display:flex;align-items:center;gap:6px;">',
+      '    <span>⚠️</span><span>Phạm vi áp dụng: Chỉ trong tỉnh Lâm Đồng</span>',
+      '  </div>',
+      '  <div>Hệ thống GEOALERT hiện chỉ áp dụng đánh giá và cảnh báo sạt lở tại khu vực <strong>tỉnh Lâm Đồng</strong>. Tuyến đường bạn chọn có đoạn nằm ngoài ranh giới tỉnh nên phần ngoài phạm vi chưa được quét dự báo.</div>',
+      '</div>'
+    ].join('');
+  }
+
   function parseCoordinates(raw) {
     var text = (raw || '').trim();
     var ddRegex = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]+\s*([+-]?\d+(?:\.\d+)?)$/;
@@ -608,7 +636,8 @@ document.addEventListener('DOMContentLoaded', function () {
       isRerouted
         ? 'Đã chuyển sang tuyến đường ngắn nhất tránh khu vực có cảnh báo sạt lở cao. Quét dọc tuyến mới hiện chưa ghi nhận điểm nguy cơ cao (≥ 85%).'
         : 'Không ghi nhận điểm dự báo sạt lở đạt ngưỡng nguy hiểm (≥ 85%) dọc tuyến đường đã chọn ở thời điểm hiện tại. Vui lòng vẫn quan sát thực tế khi lưu thông qua đèo dốc.',
-      '</div>'
+      '</div>',
+      buildOutOfProvinceNoticeHtml(route.hasOutOfProvince)
     ].join('');
     infoCard.classList.add('is-open');
     bindCloseBtn();
@@ -654,6 +683,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <p class="gar-why-text">' + escapeHtml(h.whySimple) + '</p>',
       (chipsHtml ? ('  <div class="gar-factor-chips">' + chipsHtml + '</div>') : ''),
       '</div>',
+      buildOutOfProvinceNoticeHtml(route.hasOutOfProvince),
       '<div class="gar-decision-row">',
       '  <button type="button" class="gar-btn-continue" id="gar-btn-continue">Tiếp tục đi</button>',
       '  <button type="button" class="gar-btn-reroute" id="gar-btn-reroute">Đổi tuyến đường</button>',
@@ -684,7 +714,8 @@ document.addEventListener('DOMContentLoaded', function () {
           '  <span>Quãng đường: <strong>' + formatDistance(route.distanceM) + '</strong></span>',
           '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
           '</div>',
-          '<p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">Bấm vào bất kỳ icon tam giác cảnh báo nào trên bản đồ để mở lại chi tiết hoặc đổi tuyến đường.</p>'
+          '<p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">Bấm vào bất kỳ icon tam giác cảnh báo nào trên bản đồ để mở lại chi tiết hoặc đổi tuyến đường.</p>',
+          buildOutOfProvinceNoticeHtml(route.hasOutOfProvince)
         ].join('');
         bindCloseBtn();
       });
@@ -713,6 +744,7 @@ document.addEventListener('DOMContentLoaded', function () {
         '</div>',
         '<div class="gar-rec-box">Khu vực này hiện chỉ có tuyến đường chính đang ghi nhận cảnh báo sạt lở (' + formatHazardProb(h1) + '). Khuyến cáo cân nhắc tạm hoãn chuyến đi cho tới khi thời tiết ổn định.</div>',
         '<div class="gar-why-box"><div class="gar-why-title">Vì sao có cảnh báo?</div><p class="gar-why-text">' + escapeHtml(h1.whySimple) + '</p></div>',
+        buildOutOfProvinceNoticeHtml(r1.hasOutOfProvince),
         '<div class="gar-decision-row">',
         '  <button type="button" class="gar-btn-continue" id="gar-keep-only">Vẫn tiếp tục đi</button>',
         '  <button type="button" class="gar-btn-reroute" id="gar-postpone" style="background:#b91028;">Hoãn chuyến đi</button>',
@@ -732,6 +764,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var h1Top = r1.hazards[0];
     var h2Top = r2.hazards[0];
+    var anyOutOfProvince = Boolean(r1.hasOutOfProvince || r2.hasOutOfProvince);
 
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
@@ -758,6 +791,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h2Top.whySimple) + '</div>',
       '  </div>',
       '</div>',
+      buildOutOfProvinceNoticeHtml(anyOutOfProvince),
       '<div class="gar-decision-row">',
       '  <button type="button" class="gar-btn-continue" id="gar-pick-r1">Chọn Tuyến 1</button>',
       '  <button type="button" class="gar-btn-reroute" id="gar-pick-r2">Chọn Tuyến 2</button>',
@@ -824,7 +858,8 @@ document.addEventListener('DOMContentLoaded', function () {
         coords: detour.coords,
         distanceM: detour.distanceM,
         durationS: detour.durationS,
-        hazards: detourHazards
+        hazards: detourHazards,
+        hasOutOfProvince: checkRouteOutOfLamDong(detour.coords)
       };
 
       state.routes = [primary, route2];
@@ -884,7 +919,8 @@ document.addEventListener('DOMContentLoaded', function () {
         coords: best.coords,
         distanceM: best.distanceM,
         durationS: best.durationS,
-        hazards: []
+        hazards: [],
+        hasOutOfProvince: checkRouteOutOfLamDong(best.coords)
       };
 
       state.routes = [primaryRoute];
