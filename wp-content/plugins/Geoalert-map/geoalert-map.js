@@ -540,7 +540,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       var valDisplay = (f.value !== undefined && f.value !== null ? f.value : '-') + (f.unit || '');
       if (f.rain_1d_value !== undefined && f.rain_1d_value !== null) {
-        valDisplay = '1 ngày: ' + f.rain_1d_value + 'mm · 3 ngày: ' + (f.value !== undefined ? f.value : '-') + (f.unit || 'mm');
+        valDisplay = '1 ngày: ' + f.rain_1d_value + ' mm · 3 ngày: ' + (f.value !== undefined ? f.value : '-') + (f.unit || ' mm');
       }
 
       var item = makeDiv('ga-why-item');
