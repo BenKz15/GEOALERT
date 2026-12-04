@@ -291,8 +291,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
+  // BƯỚC 1 - SỬA LỖI NÚT XÓA: Cho phép hủy quá trình ngay lập tức
   clearBtn.addEventListener('click', function () {
-    if (state.isBusy) { return; }
+    state.isBusy = false; 
     state.start = null;
     state.end = null;
     state.routes = [];
@@ -306,6 +307,7 @@ document.addEventListener('DOMContentLoaded', function () {
     endpointLayerGroup.clearLayers();
     infoCard.classList.remove('is-open');
     infoCard.innerHTML = '';
+    goBtn.disabled = false; // Bật lại nút Go
   });
 
   function showLoadingPanel(msg) {
@@ -416,6 +418,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var found = [];
 
     for (var i = 0; i < sampled.length; i++) {
+      if (!state.isBusy) break; // BƯỚC 1: Ngưng loop nếu người dùng đã Xóa
       if (typeof onProgress === 'function') { onProgress(i + 1, sampled.length); }
       var pt = sampled[i];
       try {
@@ -558,12 +561,18 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       var midAlt = rt.coords[Math.floor(rt.coords.length * 0.4)];
+      
+      // BƯỚC 1: Cấu hình lại giao diện icon của tuyến đường thay thế (để không bị lệch và tự co giãn)
       var altPill = L.divIcon({
         className: '',
-        html: '<div class="gar-route-pill is-alt">🚗 ' + formatDuration(rt.durationS) + '<small>' + formatDistance(rt.distanceM) + '</small></div>',
-        iconSize: [96, 36],
-        iconAnchor: [48, 18]
+        html: '<div class="gar-route-pill is-alt" style="display:flex; flex-direction:column; align-items:center; background:#f8fafc; border:2px solid #93c5fd; border-radius:8px; padding:4px 8px; font-family:sans-serif; white-space:nowrap; color:#1e40af; font-weight:700; font-size:13px; box-shadow:0 2px 4px rgba(0,0,0,0.15); cursor:pointer;">' +
+              '<div style="display:flex; align-items:center; gap:4px;"><span>🚗</span> <span>' + formatDuration(rt.durationS) + '</span></div>' +
+              '<small style="font-weight:500; color:#64748b; font-size:11.5px; margin-top:1px;">' + formatDistance(rt.distanceM) + '</small>' +
+              '</div>',
+        iconSize: null,
+        iconAnchor: [45, 20]
       });
+      
       L.marker(midAlt, { icon: altPill }).on('click', function () {
         state.activeRouteIdx = idx;
         renderMapRoutes();
@@ -576,12 +585,18 @@ document.addEventListener('DOMContentLoaded', function () {
     var mainLine = L.polyline(active.coords, { color: '#3b5bff', weight: 5.5, opacity: 1, lineJoin: 'round' }).addTo(routeLayerGroup);
 
     var midPt = active.coords[Math.floor(active.coords.length * 0.55)];
+    
+    // BƯỚC 1: Cấu hình lại giao diện icon của tuyến đường chính (không ép cứng iconSize)
     var mainPill = L.divIcon({
       className: '',
-      html: '<div class="gar-route-pill">🚗 ' + formatDuration(active.durationS) + '<small>' + formatDistance(active.distanceM) + '</small></div>',
-      iconSize: [104, 38],
-      iconAnchor: [52, 19]
+      html: '<div class="gar-route-pill" style="display:flex; flex-direction:column; align-items:center; background:#ffffff; border:2px solid #2563eb; border-radius:8px; padding:4px 8px; font-family:sans-serif; white-space:nowrap; color:#1e3a8a; font-weight:800; font-size:13.5px; box-shadow:0 3px 6px rgba(0,0,0,0.25);">' +
+            '<div style="display:flex; align-items:center; gap:4px;"><span>🚗</span> <span>' + formatDuration(active.durationS) + '</span></div>' +
+            '<small style="font-weight:600; color:#475569; font-size:12px; margin-top:1px;">' + formatDistance(active.distanceM) + '</small>' +
+            '</div>',
+      iconSize: null,
+      iconAnchor: [50, 22]
     });
+    
     L.marker(midPt, { icon: mainPill, interactive: false }).addTo(routeLayerGroup);
 
     (active.hazards || []).forEach(function (h, hIdx) {
@@ -849,8 +864,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
       showLoadingPanel('Đang kiểm tra nguy cơ sạt lở dọc tuyến đường thay thế...');
       var detourHazards = await scanHazardsOnRoute(detour.coords, function (done, total) {
+        if (!state.isBusy) return;
         showLoadingPanel('Đang quét tuyến thay thế (' + done + '/' + total + ' điểm)...');
       });
+      if (!state.isBusy) return;
 
       var route2 = {
         id: 'alt',
@@ -928,9 +945,13 @@ document.addEventListener('DOMContentLoaded', function () {
       renderMapRoutes();
 
       showLoadingPanel('Đang quét dự báo sạt lở dọc tuyến đường đã chọn...');
+      
+      // BƯỚC 1: Ngưng quét và hiển thị nếu trạng thái isBusy đã bị hủy do bấm Xóa
       primaryRoute.hazards = await scanHazardsOnRoute(primaryRoute.coords, function (done, total) {
+        if (!state.isBusy) return;
         showLoadingPanel('Đang quét dự báo sạt lở dọc tuyến (' + done + '/' + total + ' điểm)...');
       });
+      if (!state.isBusy) return;
 
       renderMapRoutes();
       if (primaryRoute.hazards.length > 0) {
