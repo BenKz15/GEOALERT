@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var todayStr   = getVnDateStr(0);
   var maxDateStr = getVnDateStr(15);
-  var MAX_RADIUS = 3000;
+  var MAX_RADIUS = 5000;
 
   var state = {
     lat: null,
