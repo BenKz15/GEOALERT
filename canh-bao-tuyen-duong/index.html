@@ -7,30 +7,33 @@
   <title>Cảnh báo tuyến đường – GEOALERT</title>
   <link rel="dns-prefetch" href="//unpkg.com">
   <link rel="stylesheet" id="leaflet-css-css" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css?ver=1.9.4" media="all">
-  <link rel="stylesheet" id="geoalert-style-css" href="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-style.css?ver=1792836970" media="all">
+  <link rel="stylesheet" id="geoalert-style-css" href="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-style.css?ver=20261205v3" media="all">
   <link rel="canonical" href="https://benkz15.github.io/GEOALERT/canh-bao-tuyen-duong/">
 
+  <style id="wp-block-site-title-inline-css">
+    .wp-block-site-title{box-sizing:border-box;font-weight:700;letter-spacing:-.5px}.wp-block-site-title :where(a){color:inherit;font-family:inherit;font-size:inherit;font-style:inherit;font-weight:inherit;letter-spacing:inherit;line-height:inherit;text-decoration:none}
+  </style>
+  <style id="wp-block-navigation-link-inline-css">
+    .wp-block-navigation .wp-block-navigation-item__label{overflow-wrap:break-word}.wp-block-navigation .wp-block-navigation-item__description{display:none}
+  </style>
   <style id="wp-block-navigation-inline-css">
-    .wp-block-site-title{box-sizing:border-box;font-weight:700;letter-spacing:-.5px}
-    .wp-block-site-title a{color:inherit;text-decoration:none}
-    .wp-block-navigation{position:relative;font-size:clamp(1rem,1rem + ((1vw - .2rem) * .196),1.125rem)}
-    .wp-block-navigation ul{margin:0;padding:0;list-style:none}
-    .wp-block-navigation__container{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:1.2rem}
-    .wp-block-navigation-item{display:flex;align-items:center;position:relative}
-    .wp-block-navigation-item__content{display:block;color:inherit;text-decoration:none}
-    .wp-block-navigation__responsive-container-open,.wp-block-navigation__responsive-container-close{display:none;background:transparent;border:none;cursor:pointer;color:currentColor}
+    .wp-block-navigation{position:relative;font-size:clamp(1rem, 1rem + ((1vw - 0.2rem) * 0.196), 1.125rem)}.wp-block-navigation ul{margin-bottom:0;margin-left:0;margin-top:0;padding-left:0}.wp-block-navigation ul,.wp-block-navigation ul li{list-style:none}.wp-block-navigation .wp-block-navigation-item{align-items:center;background-color:inherit;display:flex;position:relative}.wp-block-navigation .wp-block-navigation-item .wp-block-navigation__submenu-container:empty{display:none}.wp-block-navigation .wp-block-navigation-item__content{display:block;z-index:1;color:inherit;text-decoration:none}.wp-block-navigation{--navigation-layout-justification-setting:flex-start;--navigation-layout-direction:row;--navigation-layout-wrap:wrap;--navigation-layout-justify:flex-start;--navigation-layout-align:center}.wp-block-navigation.items-justified-right{--navigation-layout-justification-setting:flex-end;--navigation-layout-justify:flex-end}:where(.wp-block-navigation) ul li{padding:0}.wp-block-navigation__container{align-items:var(--navigation-layout-align,initial);display:flex;flex-direction:var(--navigation-layout-direction,initial);flex-wrap:var(--navigation-layout-wrap,wrap);justify-content:var(--navigation-layout-justify,initial);list-style:none;margin:0;padding-left:0}.wp-block-navigation__container:only-child{flex-grow:1}@keyframes overlay-menu__fade-in-animation{0%{opacity:0;transform:translateY(.5em)}to{opacity:1;transform:translateY(0)}}.wp-block-navigation__responsive-container{bottom:0;display:none;left:0;position:fixed;right:0;top:0}.wp-block-navigation__responsive-container :where(.wp-block-navigation-item a){color:inherit}.wp-block-navigation__responsive-container .wp-block-navigation__responsive-container-content{align-items:var(--navigation-layout-align,initial);display:flex;flex-direction:var(--navigation-layout-direction,initial);flex-wrap:var(--navigation-layout-wrap,wrap);justify-content:var(--navigation-layout-justify,initial)}.wp-block-navigation__responsive-container:not(.is-menu-open.is-menu-open){background-color:inherit!important;color:inherit!important}.wp-block-navigation__responsive-container.is-menu-open{background-color:#fff;color:#000;display:flex;flex-direction:column;overflow:auto;z-index:100000}@media not (prefers-reduced-motion){.wp-block-navigation__responsive-container.is-menu-open{animation:overlay-menu__fade-in-animation .1s ease-out;animation-fill-mode:forwards}}.wp-block-navigation__responsive-container.is-menu-open:not(.disable-default-overlay){padding:clamp(1rem,5vw,20rem)}.wp-block-navigation__responsive-container.is-menu-open:not(.disable-default-overlay) .wp-block-navigation__responsive-container-content{padding-top:calc(2rem + 24px);align-items:var(--navigation-layout-justification-setting,inherit);display:flex;flex-direction:column;flex-wrap:nowrap;overflow:visible}.wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation__container{justify-content:flex-start;align-items:var(--navigation-layout-justification-setting,initial);display:flex;flex-direction:column;gap:inherit;background:transparent!important;color:inherit!important}.wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation-item{align-items:var(--navigation-layout-justification-setting,initial);display:flex;flex-direction:column;background:transparent!important;color:inherit!important}.wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation-item__content{padding:0}@media (min-width:600px){.wp-block-navigation__responsive-container:not(.hidden-by-default):not(.is-menu-open){background-color:inherit;display:block;position:relative;width:100%;z-index:auto}.wp-block-navigation__responsive-container:not(.hidden-by-default):not(.is-menu-open) .wp-block-navigation__responsive-container-close{display:none}}.wp-block-navigation__responsive-container-close,.wp-block-navigation__responsive-container-open{background:transparent;border:none;color:currentColor;cursor:pointer;margin:0;padding:0;text-transform:inherit;vertical-align:middle}.wp-block-navigation__responsive-container-close svg,.wp-block-navigation__responsive-container-open svg{fill:currentColor;display:block;height:24px;pointer-events:none;width:24px}.wp-block-navigation__responsive-container-open{display:flex}@media (min-width:600px){.wp-block-navigation__responsive-container-open:not(.always-shown){display:none}}.wp-block-navigation__responsive-container-close{position:absolute;right:0;top:0;z-index:2}.wp-block-navigation__responsive-close{width:100%}.has-modal-open .wp-block-navigation__responsive-close{margin-left:auto;margin-right:auto;max-width:1340px}.wp-block-navigation__responsive-close:focus{outline:none}.is-menu-open .wp-block-navigation__responsive-close,.is-menu-open .wp-block-navigation__responsive-container-content,.is-menu-open .wp-block-navigation__responsive-dialog{box-sizing:border-box}.wp-block-navigation__responsive-dialog{position:relative}html.has-modal-open{overflow:hidden}
     .wp-block-group{box-sizing:border-box}
-    .is-layout-flex{display:flex;flex-wrap:wrap;align-items:center}
+    .is-layout-flex{display:flex;flex-wrap:wrap;align-items:center;gap:1.2rem}
     .is-nowrap{flex-wrap:nowrap}
     .is-content-justification-space-between{justify-content:space-between}
     .is-content-justification-right{justify-content:flex-end}
+    .wp-container-core-navigation-is-layout-6e943505{justify-content:flex-end}
+    .wp-container-core-group-is-layout-fbffc046{flex-wrap:nowrap;gap:10px;justify-content:flex-end}
+    .wp-container-core-group-is-layout-ec1e7a1e{flex-wrap:nowrap;justify-content:space-between}
     .alignwide{max-width:1340px;margin-left:auto;margin-right:auto}
-    .has-global-padding{padding-left:clamp(20px,4vw,50px);padding-right:clamp(20px,4vw,50px)}
-    @media (max-width:760px){
-      .wp-block-navigation__container{gap:.65rem;font-size:14px}
-      .is-nowrap{flex-wrap:wrap;gap:10px}
-    }
+    .has-global-padding{padding-left:clamp(30px,5vw,50px);padding-right:clamp(30px,5vw,50px)}
   </style>
+
+  <script id="wp-importmap" type="importmap">
+  {"imports":{"@wordpress/interactivity":"https://benkz15.github.io/GEOALERT/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=6a43cba92ed701f32cd9"}}
+  </script>
+  <link rel="modulepreload" href="https://benkz15.github.io/GEOALERT/wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=6a43cba92ed701f32cd9" id="@wordpress/interactivity-js-modulepreload" fetchpriority="low">
 
   <style class="wp-fonts-local">
     @font-face{font-family:Manrope;font-style:normal;font-weight:200 800;font-display:fallback;src:url('https://benkz15.github.io/GEOALERT/wp-content/themes/twentytwentyfive/assets/fonts/manrope/Manrope-VariableFont_wght.woff2') format('woff2');}
@@ -603,21 +606,30 @@
 <body class="wp-singular page-template-default page wp-embed-responsive wp-theme-twentytwentyfive">
 <div class="wp-site-blocks">
 
-  <!-- HEADER ĐỒNG BỘ 5 MỤC MENU -->
+  <!-- HEADER ĐỒNG BỘ 5 MỤC MENU + NÚT 3 GẠCH TRÊN ĐIỆN THOẠI GIỐNG TRANG CHỦ -->
   <header class="wp-block-template-part">
     <div class="wp-block-group alignfull is-layout-flow wp-block-group-is-layout-flow">
       <div class="wp-block-group has-global-padding is-layout-constrained wp-block-group-is-layout-constrained">
-        <div class="wp-block-group alignwide is-content-justification-space-between is-nowrap is-layout-flex wp-container-core-group-is-layout-ec1e7a1e wp-block-group-is-layout-flex" style="padding-top:16px;padding-bottom:16px">
+        <div class="wp-block-group alignwide is-content-justification-space-between is-nowrap is-layout-flex wp-container-core-group-is-layout-ec1e7a1e wp-block-group-is-layout-flex" style="padding-top:20px;padding-bottom:20px">
           <p class="wp-block-site-title" style="margin:0"><a href="https://benkz15.github.io/GEOALERT/" target="_self" rel="home">GEOALERT</a></p>
           <div class="wp-block-group is-content-justification-right is-nowrap is-layout-flex wp-container-core-group-is-layout-fbffc046 wp-block-group-is-layout-flex">
-            <nav class="is-responsive items-justified-right wp-block-navigation is-content-justification-right is-layout-flex wp-container-core-navigation-is-layout-6e943505 wp-block-navigation-is-layout-flex">
-              <ul class="wp-block-navigation__container is-responsive items-justified-right wp-block-navigation">
-                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/"><span class="wp-block-navigation-item__label">Trang chủ</span></a></li>
-                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/ban-do-nguy-co/"><span class="wp-block-navigation-item__label">Bản đồ nguy cơ</span></a></li>
-                <li class="wp-block-navigation-item current-menu-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/canh-bao-tuyen-duong/" aria-current="page"><span class="wp-block-navigation-item__label">Cảnh báo tuyến đường</span></a></li>
-                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/phuong-phap-va-gioi-han/"><span class="wp-block-navigation-item__label">Phương pháp và giới hạn</span></a></li>
-                <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/gioi-thieu/"><span class="wp-block-navigation-item__label">Giới thiệu</span></a></li>
-              </ul>
+            <nav class="is-responsive items-justified-right wp-block-navigation is-content-justification-right is-layout-flex wp-container-core-navigation-is-layout-6e943505 wp-block-navigation-is-layout-flex" aria-label="Menu" data-wp-interactive="core/navigation" data-wp-context='{"overlayOpenedBy":{"click":false,"hover":false,"focus":false},"type":"overlay","roleAttribute":"","ariaLabel":"Menu"}'><button aria-haspopup="dialog" aria-label="Mở menu" class="wp-block-navigation__responsive-container-open" data-wp-on--click="actions.openMenuOnClick" data-wp-on--keydown="actions.handleMenuKeydown"><svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg></button>
+              <div class="wp-block-navigation__responsive-container has-text-color has-contrast-color has-background has-base-background-color" id="modal-1" data-wp-class--has-modal-open="state.isMenuOpen" data-wp-class--is-menu-open="state.isMenuOpen" data-wp-watch="callbacks.initMenu" data-wp-on--keydown="actions.handleMenuKeydown" data-wp-on--focusout="actions.handleMenuFocusout" tabindex="-1">
+                <div class="wp-block-navigation__responsive-close" tabindex="-1">
+                  <div class="wp-block-navigation__responsive-dialog" data-wp-bind--aria-modal="state.ariaModal" data-wp-bind--aria-label="state.ariaLabel" data-wp-bind--role="state.roleAttribute">
+                    <button aria-label="Đóng menu" class="wp-block-navigation__responsive-container-close" data-wp-on--click="actions.closeMenuOnClick"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg></button>
+                    <div class="wp-block-navigation__responsive-container-content" data-wp-watch="callbacks.focusFirstElement" id="modal-1-content">
+                      <ul class="wp-block-navigation__container is-responsive items-justified-right wp-block-navigation">
+                        <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/"><span class="wp-block-navigation-item__label">Trang chủ</span></a></li>
+                        <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/ban-do-nguy-co/"><span class="wp-block-navigation-item__label">Bản đồ nguy cơ</span></a></li>
+                        <li class="wp-block-navigation-item current-menu-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/canh-bao-tuyen-duong/" aria-current="page"><span class="wp-block-navigation-item__label">Cảnh báo tuyến đường</span></a></li>
+                        <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/phuong-phap-va-gioi-han/"><span class="wp-block-navigation-item__label">Phương pháp và giới hạn</span></a></li>
+                        <li class="wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="https://benkz15.github.io/GEOALERT/gioi-thieu/"><span class="wp-block-navigation-item__label">Giới thiệu</span></a></li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </nav>
           </div>
         </div>
@@ -671,7 +683,34 @@
 
 </div>
 
+<script data-wp-router-options="{&quot;loadOnClientNavigation&quot;:true}" fetchpriority="low" id="@wordpress/block-library/navigation/view-js-module" src="https://benkz15.github.io/GEOALERT/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=1bf28ded04f9f188bdcb" type="module"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js?ver=1.9.4"></script>
 <script src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-route.js?ver=20261205"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var openBtn = document.querySelector('.wp-block-navigation__responsive-container-open');
+    var closeBtn = document.querySelector('.wp-block-navigation__responsive-container-close');
+    var modal = document.getElementById('modal-1');
+    if (!openBtn || !modal) { return; }
+    openBtn.addEventListener('click', function () {
+      setTimeout(function () {
+        if (!modal.classList.contains('is-menu-open')) {
+          modal.classList.add('is-menu-open', 'has-modal-open');
+          document.documentElement.classList.add('has-modal-open');
+        }
+      }, 50);
+    });
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        setTimeout(function () {
+          if (modal.classList.contains('is-menu-open')) {
+            modal.classList.remove('is-menu-open', 'has-modal-open');
+            document.documentElement.classList.remove('has-modal-open');
+          }
+        }, 50);
+      });
+    }
+  });
+</script>
 </body>
 </html>
