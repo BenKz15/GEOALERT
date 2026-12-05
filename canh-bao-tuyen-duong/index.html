@@ -110,11 +110,14 @@
     }
     .gar-search-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 8px;
+      gap: 6px 8px;
+      margin-bottom: 9px;
     }
     .gar-search-title {
+      flex: 1 0 100%;
       font-size: 13.5px;
       font-weight: 800;
       color: #1F4D2B;
@@ -123,13 +126,19 @@
       gap: 6px;
     }
     .gar-live-pill {
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 700;
       color: #15803d;
       background: #dcfce7;
       border: 1px solid #86efac;
-      padding: 2px 8px;
+      padding: 3px 10px;
       border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #gar-date-input {
+      flex-shrink: 0;
+      font-family: inherit;
     }
     .gar-inputs-wrap {
       display: flex;
