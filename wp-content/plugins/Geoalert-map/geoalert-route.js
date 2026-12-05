@@ -186,6 +186,77 @@ document.addEventListener('DOMContentLoaded', function () {
     return d.toISOString().slice(0, 10);
   }
 
+  // --- BỘ NHỚ ĐỆM BỀN VỮNG (localStorage) DÙNG CHUNG VỚI BẢN ĐỒ NGUY CƠ ---
+  var STORAGE_PREFIX = 'ga_v95_';
+  var TTL_HISTORY_MS = 14 * 86400 * 1000; // Ngày lịch sử: lưu 14 ngày
+  var TTL_LIVE_MS    = 90 * 60 * 1000;    // Hôm nay / dự báo: lưu 90 phút
+
+  function getTtlForDate(dateStr) {
+    return (dateStr && dateStr < getVnDateWithOffset(0)) ? TTL_HISTORY_MS : TTL_LIVE_MS;
+  }
+
+  function storageGet(subKey) {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_PREFIX + subKey);
+      if (!raw) { return null; }
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') { return null; }
+      if (parsed.exp && Date.now() > parsed.exp) {
+        window.localStorage.removeItem(STORAGE_PREFIX + subKey);
+        return null;
+      }
+      return parsed.val;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pruneStorageCache() {
+    try {
+      var entries = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf(STORAGE_PREFIX) === 0) {
+          var raw = window.localStorage.getItem(k);
+          var ts = 0;
+          var expired = false;
+          try {
+            var p = JSON.parse(raw);
+            ts = (p && p.ts) ? p.ts : 0;
+            if (p && p.exp && Date.now() > p.exp) { expired = true; }
+          } catch (err) { expired = true; }
+          entries.push({ key: k, ts: ts, expired: expired });
+        }
+      }
+      entries.forEach(function (it) {
+        if (it.expired) { window.localStorage.removeItem(it.key); }
+      });
+      var remaining = entries.filter(function (it) { return !it.expired; });
+      remaining.sort(function (a, b) { return a.ts - b.ts; });
+      var removeCount = Math.max(10, Math.ceil(remaining.length * 0.3));
+      for (var j = 0; j < Math.min(removeCount, remaining.length); j++) {
+        window.localStorage.removeItem(remaining[j].key);
+      }
+    } catch (e) {}
+  }
+
+  function storageSet(subKey, val, dateStr) {
+    var payload;
+    try {
+      payload = JSON.stringify({
+        ts: Date.now(),
+        exp: Date.now() + getTtlForDate(dateStr),
+        val: val
+      });
+      window.localStorage.setItem(STORAGE_PREFIX + subKey, payload);
+    } catch (e) {
+      pruneStorageCache();
+      try {
+        if (payload) { window.localStorage.setItem(STORAGE_PREFIX + subKey, payload); }
+      } catch (e2) {}
+    }
+  }
+
   var dateInput = document.getElementById('gar-date-input');
   var liveBadgeEl = leftStack ? leftStack.querySelector('.gar-live-pill, .gar-live-badge, [data-gar-live-badge]') : null;
 
@@ -249,8 +320,9 @@ document.addEventListener('DOMContentLoaded', function () {
     selectedHazardIdx: 0
   };
 
-  // null = chưa kiểm tra, true = backend có /api/province-hotspots, false = quét đa đoạn 5km dọc tuyến
+  // Tự động nhận diện các API tối ưu của Backend (nếu 404 tự lùi về nhánh dự phòng)
   var provinceHotspotsSupported = null;
+  var batchPredictSupported = null;
 
   var routeVisualRefs = [];
   var suggestTimer = null;
@@ -703,6 +775,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // Lấy mẫu thích ứng theo chiều dài tuyến để giữ tốc độ nhanh nhưng vẫn bao phủ tốt
   function samplePointsAlongRoute(coords, maxSamples) {
     if (!coords || !coords.length) { return []; }
     var dists = [0];
@@ -715,10 +788,18 @@ document.addEventListener('DOMContentLoaded', function () {
       return LAM_DONG_BOUNDS.contains(coords[0]) ? [coords[0]] : [];
     }
 
-    var count = Math.min(maxSamples, Math.max(4, Math.ceil(total / 2000)));
+    var targetCount;
+    if (total < 15000) {
+      targetCount = Math.max(4, Math.min(6, Math.ceil(total / 2500)));
+    } else if (total < 50000) {
+      targetCount = Math.max(6, Math.min(10, Math.ceil(total / 4000)));
+    } else {
+      targetCount = Math.min(maxSamples || 12, Math.ceil(total / 6000));
+    }
+
     var sampled = [];
-    for (var s = 0; s <= count; s++) {
-      var target = (total * s) / count;
+    for (var s = 0; s <= targetCount; s++) {
+      var target = (total * s) / targetCount;
       var idx = 0;
       while (idx < dists.length - 1 && dists[idx + 1] < target) { idx++; }
       var pt = coords[idx];
@@ -766,10 +847,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    if (centers.length > 16) {
+    if (centers.length > 14) {
       var reduced = [];
-      for (var k = 0; k < 16; k++) {
-        var idx = Math.round((k * (centers.length - 1)) / 15);
+      for (var k = 0; k < 14; k++) {
+        var idx = Math.round((k * (centers.length - 1)) / 13);
         reduced.push(centers[idx]);
       }
       return reduced;
@@ -825,11 +906,29 @@ document.addEventListener('DOMContentLoaded', function () {
     return 'Cảnh báo Nguy cơ cao (≥ 85%): Đoạn đường có nguy cơ sạt lở cao. Nên cân nhắc đổi sang tuyến đường thay thế hoặc giảm tốc độ, chú ý quan sát vách taluy.';
   }
 
-  async function predictSinglePointCached(lat, lon, dateStr) {
+  function getCachedPredictPoint(lat, lon, dateStr) {
     var cacheKey = Number(lat).toFixed(4) + '_' + Number(lon).toFixed(4) + '_' + dateStr;
     if (predictPointCache[cacheKey]) {
       return predictPointCache[cacheKey];
     }
+    var stored = storageGet('pt_' + cacheKey);
+    if (stored) {
+      predictPointCache[cacheKey] = stored;
+      return stored;
+    }
+    return null;
+  }
+
+  function saveCachedPredictPoint(lat, lon, dateStr, data) {
+    var cacheKey = Number(lat).toFixed(4) + '_' + Number(lon).toFixed(4) + '_' + dateStr;
+    predictPointCache[cacheKey] = data;
+    storageSet('pt_' + cacheKey, data, dateStr);
+  }
+
+  async function predictSinglePointCached(lat, lon, dateStr) {
+    var cached = getCachedPredictPoint(lat, lon, dateStr);
+    if (cached) { return cached; }
+
     var res = await fetch(API_BASE + '/api/predict-point', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -841,11 +940,143 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     if (!res.ok) { return null; }
     var data = await res.json();
-    predictPointCache[cacheKey] = data;
+    saveCachedPredictPoint(lat, lon, dateStr, data);
     return data;
   }
 
-  function filterIconsOnCorridor(icons, coords) {
+  // Dự báo theo lô POST /api/predict-batch (giảm 12 request xuống còn 1 request khi Backend hỗ trợ)
+  async function predictPointsBatch(pointsList, dateStr, onProgress, token) {
+    var results = new Array(pointsList.length);
+    var uncached = [];
+    var completed = 0;
+
+    for (var i = 0; i < pointsList.length; i++) {
+      var pt = pointsList[i];
+      var c = getCachedPredictPoint(pt[0], pt[1], dateStr);
+      if (c) {
+        results[i] = c;
+        completed++;
+      } else {
+        uncached.push({ origIdx: i, lat: pt[0], lon: pt[1] });
+      }
+    }
+
+    if (typeof onProgress === 'function') { onProgress(completed, pointsList.length); }
+    if (!uncached.length) { return results; }
+
+    // Thử gọi /api/predict-batch nếu Backend hỗ trợ
+    if (batchPredictSupported !== false && uncached.length > 1) {
+      try {
+        var bRes = await fetch(API_BASE + '/api/predict-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: dateStr,
+            points: uncached.map(function (u) { return { lat: u.lat, lon: u.lon }; })
+          })
+        });
+        if (token !== undefined && token !== routeSearchToken) { return results; }
+
+        if (bRes.status === 404 || bRes.status === 405 || bRes.status === 501) {
+          batchPredictSupported = false;
+        } else if (bRes.ok) {
+          var bData = await bRes.json();
+          var list = Array.isArray(bData)
+            ? bData
+            : (Array.isArray(bData.results) ? bData.results : (Array.isArray(bData.predictions) ? bData.predictions : null));
+          if (list && list.length === uncached.length) {
+            batchPredictSupported = true;
+            for (var bIdx = 0; bIdx < uncached.length; bIdx++) {
+              var itemRes = list[bIdx];
+              var uItem = uncached[bIdx];
+              if (itemRes) {
+                saveCachedPredictPoint(uItem.lat, uItem.lon, dateStr, itemRes);
+                results[uItem.origIdx] = itemRes;
+              }
+            }
+            if (typeof onProgress === 'function') { onProgress(pointsList.length, pointsList.length); }
+            return results;
+          }
+        }
+      } catch (e) {}
+    }
+
+    // Nhánh dự phòng: gọi song song tối đa 3 request (phù hợp 0.1 vCPU Render Free)
+    var nextPtr = 0;
+    var concurrency = Math.min(3, uncached.length);
+
+    async function worker() {
+      while (nextPtr < uncached.length) {
+        if (token !== undefined && token !== routeSearchToken) { return; }
+        var u = uncached[nextPtr++];
+        try {
+          var data = await predictSinglePointCached(u.lat, u.lon, dateStr);
+          if (token !== undefined && token !== routeSearchToken) { return; }
+          results[u.origIdx] = data;
+        } catch (err) {}
+        completed++;
+        if (token !== undefined && token !== routeSearchToken) { return; }
+        if (typeof onProgress === 'function') { onProgress(completed, pointsList.length); }
+      }
+    }
+
+    var workers = [];
+    for (var w = 0; w < concurrency; w++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+    return results;
+  }
+
+  function enrichHazardFromPointData(h, ptData) {
+    if (!h || !ptData) { return; }
+    if (ptData.inputs) {
+      h.whySimple = buildSimpleWhyV95e(ptData.inputs);
+      h.factors = buildPhysFactorsList(ptData.inputs);
+    }
+    var pNum = Number(ptData.prob);
+    if (!Number.isNaN(pNum)) {
+      h.probPct = pNum <= 1.0001 ? pNum * 100 : pNum;
+    }
+    var sNum = Number(ptData.std);
+    if (!Number.isNaN(sNum)) {
+      h.stdPct = sNum <= 1.0001 ? sNum * 100 : sNum;
+    }
+    h.recommendation = buildRecommendation(h.probPct, h.isPriority);
+    h.needsDetail = false;
+  }
+
+  // Lazy-load chi tiết giải thích cho icon tam giác mà không làm chậm quá trình quét tuyến
+  function ensureHazardDetailAsync(h, onUpdated) {
+    if (!h || !h.needsDetail || h._loadingDetail) { return; }
+    var dateStr = h.date || getTargetScanDateStr();
+    var cached = getCachedPredictPoint(h.lat, h.lon, dateStr);
+    if (cached) {
+      enrichHazardFromPointData(h, cached);
+      if (typeof onUpdated === 'function') { onUpdated(); }
+      return;
+    }
+
+    h._loadingDetail = true;
+    var tokenSnapshot = routeSearchToken;
+    predictSinglePointCached(h.lat, h.lon, dateStr)
+      .then(function (ptData) {
+        h._loadingDetail = false;
+        if (tokenSnapshot !== routeSearchToken) { return; }
+        if (ptData) {
+          enrichHazardFromPointData(h, ptData);
+        } else {
+          h.needsDetail = false;
+        }
+        if (typeof onUpdated === 'function') { onUpdated(); }
+      })
+      .catch(function () {
+        h._loadingDetail = false;
+        h.needsDetail = false;
+      });
+  }
+
+  function filterIconsOnCorridor(icons, coords, dateStr) {
     var matched = [];
     for (var i = 0; i < icons.length; i++) {
       var pt = icons[i];
@@ -864,9 +1095,10 @@ document.addEventListener('DOMContentLoaded', function () {
           ? 'Hành lang đường chính (±200m)'
           : (pt.zone === 'residential' ? 'Khu dân cư (±200m)' : (pt.zone || 'Điểm nóng ưu tiên trên tuyến'));
 
-        matched.push({
+        var item = {
           lat: pLat,
           lon: pLon,
+          date: dateStr,
           probPct: probPct,
           stdPct: stdPct,
           isPriority: true,
@@ -874,8 +1106,17 @@ document.addEventListener('DOMContentLoaded', function () {
           whySimple: 'Nằm trong vùng lõi điểm nóng động trên tuyến (cách tim đường ~' + Math.round(distToRoute) + 'm) với độ dốc vách taluy, mưa tích lũy và độ ẩm đất ở mức cao.',
           factors: [],
           recommendation: buildRecommendation(probPct, true),
-          isDynamicHotspot: true
-        });
+          isDynamicHotspot: true,
+          needsDetail: true
+        };
+
+        // Nếu đã có sẵn trong cache localStorage từ trước thì nạp ngay (0 ms)
+        var cachedPt = getCachedPredictPoint(pLat, pLon, dateStr);
+        if (cachedPt) {
+          enrichHazardFromPointData(item, cachedPt);
+        }
+
+        matched.push(item);
       }
     }
     return matched;
@@ -884,11 +1125,18 @@ document.addEventListener('DOMContentLoaded', function () {
   async function fetchCorridorHotspotIcons(coords, dateStr, token) {
     if (!Array.isArray(coords) || !coords.length) { return []; }
 
-    // 1. Ưu tiên gọi /api/province-hotspots?date=... nếu Backend đã hỗ trợ
+    // 1. Ưu tiên gọi /api/province-hotspots?date=... (dùng chung cache localStorage với Bản đồ nguy cơ)
     if (provinceHotspotsSupported !== false) {
-      if (provinceHotspotsCache[dateStr]) {
-        return filterIconsOnCorridor(provinceHotspotsCache[dateStr], coords);
+      var cachedProv = provinceHotspotsCache[dateStr] || storageGet('prov_' + dateStr);
+      if (cachedProv) {
+        var cachedList = Array.isArray(cachedProv) ? cachedProv : (Array.isArray(cachedProv.icons) ? cachedProv.icons : null);
+        if (cachedList) {
+          provinceHotspotsSupported = true;
+          provinceHotspotsCache[dateStr] = cachedList;
+          return filterIconsOnCorridor(cachedList, coords, dateStr);
+        }
       }
+
       try {
         var provRes = await fetch(API_BASE + '/api/province-hotspots?date=' + encodeURIComponent(dateStr));
         if (token !== undefined && token !== routeSearchToken) { return []; }
@@ -902,12 +1150,18 @@ document.addEventListener('DOMContentLoaded', function () {
             : (Array.isArray(provData.layer_2_icons) ? provData.layer_2_icons : []);
           provinceHotspotsSupported = true;
           provinceHotspotsCache[dateStr] = provIcons;
-          return filterIconsOnCorridor(provIcons, coords);
+          storageSet('prov_' + dateStr, {
+            icons: provIcons,
+            meta_thresholds: provData.meta_thresholds,
+            weather_summary: provData.weather_summary,
+            source_mode: provData.source_mode
+          }, dateStr);
+          return filterIconsOnCorridor(provIcons, coords, dateStr);
         }
       } catch (e) {}
     }
 
-    // 2. Nhánh dự phòng: Quét đa đoạn bán kính 5 km dọc toàn bộ tuyến đường trong Lâm Đồng
+    // 2. Nhánh dự phòng: Quét đa đoạn bán kính 5 km dọc toàn bộ tuyến đường (truyền include_rasters=false)
     var centers = buildScanCentersAlongRoute(coords, 7500);
     if (!centers.length) { return []; }
 
@@ -926,8 +1180,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var uncachedCenters = [];
     centers.forEach(function (c) {
       var tileKey = dateStr + '_' + c[0].toFixed(2) + '_' + c[1].toFixed(2);
-      if (corridorTileCache[tileKey]) {
-        collectIcons(corridorTileCache[tileKey]);
+      var cachedTile = corridorTileCache[tileKey] || storageGet('tile_' + tileKey);
+      if (Array.isArray(cachedTile)) {
+        corridorTileCache[tileKey] = cachedTile;
+        collectIcons(cachedTile);
       } else {
         uncachedCenters.push({ lat: c[0], lon: c[1], tileKey: tileKey });
       }
@@ -945,7 +1201,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var url = API_BASE + '/api/map-layers?date=' + encodeURIComponent(dateStr)
               + '&lat=' + encodeURIComponent(item.lat.toFixed(6))
               + '&lon=' + encodeURIComponent(item.lon.toFixed(6))
-              + '&radius_m=5000';
+              + '&radius_m=5000&include_rasters=false';
             var res = await fetch(url);
             if (token !== undefined && token !== routeSearchToken) { return; }
             if (res.ok) {
@@ -954,6 +1210,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? layerData.layer_2_icons
                 : (Array.isArray(layerData.icons) ? layerData.icons : []);
               corridorTileCache[item.tileKey] = icons;
+              storageSet('tile_' + item.tileKey, icons, dateStr);
               collectIcons(icons);
             }
           } catch (e) {}
@@ -967,96 +1224,60 @@ document.addEventListener('DOMContentLoaded', function () {
       await Promise.all(workers);
     }
 
-    return filterIconsOnCorridor(allIcons, coords);
+    return filterIconsOnCorridor(allIcons, coords, dateStr);
   }
 
   async function scanHazardsOnRoute(coords, onProgress, token) {
-    var sampled = samplePointsAlongRoute(coords, 14);
+    var sampled = samplePointsAlongRoute(coords, 12);
     var targetDateStr = getTargetScanDateStr();
     var found = [];
 
+    // Chạy song song: quét icon điểm nóng hành lang + dự báo điểm mẫu dọc tuyến
     var corridorIconsPromise = fetchCorridorHotspotIcons(coords, targetDateStr, token);
+    var batchPromise = sampled.length > 0
+      ? predictPointsBatch(sampled, targetDateStr, onProgress, token)
+      : Promise.resolve([]);
 
-    if (sampled.length > 0) {
-      var total = sampled.length;
-      var completed = 0;
-      var concurrency = Math.min(4, total);
-      var nextIdx = 0;
-
-      if (typeof onProgress === 'function') { onProgress(0, total); }
-
-      async function worker() {
-        while (nextIdx < total) {
-          if (token !== undefined && token !== routeSearchToken) { return; }
-          var currentIdx = nextIdx++;
-          var pt = sampled[currentIdx];
-
-          try {
-            var data = await predictSinglePointCached(pt[0], pt[1], targetDateStr);
-            if (token !== undefined && token !== routeSearchToken) { return; }
-
-            if (data && data.status !== 'unavailable' && !(data.detail && data.detail.status === 'unavailable')) {
-              var rawProb = Number(data.prob);
-              if (!Number.isNaN(rawProb)) {
-                var probPct = rawProb <= 1.0001 ? rawProb * 100 : rawProb;
-                var rawStd = Number(data.std);
-                var stdPct = (!Number.isNaN(rawStd)) ? (rawStd <= 1.0001 ? rawStd * 100 : rawStd) : null;
-                var isPriority = Boolean(data.is_priority_hotspot) || probPct >= 91;
-
-                if (probPct >= DANGER_THRESHOLD || isPriority) {
-                  var tierObj = data.tier || {};
-                  found.push({
-                    lat: pt[0],
-                    lon: pt[1],
-                    probPct: probPct,
-                    stdPct: stdPct,
-                    isPriority: isPriority,
-                    levelText: tierObj.label || (isPriority ? 'Điểm nóng ưu tiên' : 'Nguy cơ cao'),
-                    whySimple: buildSimpleWhyV95e(data.inputs),
-                    factors: buildPhysFactorsList(data.inputs),
-                    recommendation: buildRecommendation(probPct, isPriority)
-                  });
-                }
-              }
-            }
-          } catch (err) {}
-
-          completed++;
-          if (token !== undefined && token !== routeSearchToken) { return; }
-          if (typeof onProgress === 'function') { onProgress(completed, total); }
-        }
-      }
-
-      var workers = [];
-      for (var w = 0; w < concurrency; w++) {
-        workers.push(worker());
-      }
-      await Promise.all(workers);
-    }
-
-    var corridorIcons = await corridorIconsPromise;
+    var resultsArr = await Promise.all([batchPromise, corridorIconsPromise]);
     if (token !== undefined && token !== routeSearchToken) { return []; }
 
-    for (var k = 0; k < corridorIcons.length; k++) {
-      var ic = corridorIcons[k];
-      try {
-        var ptData = await predictSinglePointCached(ic.lat, ic.lon, targetDateStr);
-        if (token !== undefined && token !== routeSearchToken) { return []; }
-        if (ptData && ptData.inputs) {
-          ic.whySimple = buildSimpleWhyV95e(ptData.inputs);
-          ic.factors = buildPhysFactorsList(ptData.inputs);
-          var pNum = Number(ptData.prob);
-          if (!Number.isNaN(pNum)) {
-            ic.probPct = pNum <= 1.0001 ? pNum * 100 : pNum;
+    var pointResults = resultsArr[0] || [];
+    var corridorIcons = resultsArr[1] || [];
+
+    for (var i = 0; i < sampled.length; i++) {
+      var pt = sampled[i];
+      var data = pointResults[i];
+      if (data && data.status !== 'unavailable' && !(data.detail && data.detail.status === 'unavailable')) {
+        var rawProb = Number(data.prob);
+        if (!Number.isNaN(rawProb)) {
+          var probPct = rawProb <= 1.0001 ? rawProb * 100 : rawProb;
+          var rawStd = Number(data.std);
+          var stdPct = (!Number.isNaN(rawStd)) ? (rawStd <= 1.0001 ? rawStd * 100 : rawStd) : null;
+          var isPriority = Boolean(data.is_priority_hotspot) || probPct >= 91;
+
+          if (probPct >= DANGER_THRESHOLD || isPriority) {
+            var tierObj = data.tier || {};
+            found.push({
+              lat: pt[0],
+              lon: pt[1],
+              date: targetDateStr,
+              probPct: probPct,
+              stdPct: stdPct,
+              isPriority: isPriority,
+              levelText: tierObj.label || (isPriority ? 'Điểm nóng ưu tiên' : 'Nguy cơ cao'),
+              whySimple: buildSimpleWhyV95e(data.inputs),
+              factors: buildPhysFactorsList(data.inputs),
+              recommendation: buildRecommendation(probPct, isPriority),
+              needsDetail: false
+            });
           }
-          var sNum = Number(ptData.std);
-          if (!Number.isNaN(sNum)) {
-            ic.stdPct = sNum <= 1.0001 ? sNum * 100 : sNum;
-          }
-          ic.recommendation = buildRecommendation(ic.probPct, ic.isPriority);
         }
-      } catch (e) {}
-      found.push(ic);
+      }
+    }
+
+    // Đưa trực tiếp các icon hành lang vào danh sách mà không chặn vòng lặp await tuần tự
+    for (var k = 0; k < corridorIcons.length; k++) {
+      found.push(corridorIcons[k]);
     }
 
     found.sort(function (a, b) { return b.probPct - a.probPct; });
@@ -1371,6 +1592,10 @@ document.addEventListener('DOMContentLoaded', function () {
       return '<span class="gar-factor-chip">' + escapeHtml(f.label) + escapeHtml(val) + '</span>';
     }).join('');
 
+    var loadingNoteHtml = h.needsDetail
+      ? '<div style="font-size:11.5px;color:#64748b;font-style:italic;margin-top:4px;">Đang tải chi tiết độ dốc, lượng mưa &amp; độ ẩm đất...</div>'
+      : '';
+
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
       '  <div>',
@@ -1391,6 +1616,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <div class="gar-why-title">Vì sao có mức dự báo này?</div>',
       '  <p class="gar-why-text">' + escapeHtml(h.whySimple) + '</p>',
       (chipsHtml ? ('  <div class="gar-factor-chips">' + chipsHtml + '</div>') : ''),
+      loadingNoteHtml,
       '</div>',
       '<div class="gar-decision-row">',
       '  <button type="button" class="gar-btn-continue" id="gar-btn-continue">Tiếp tục đi</button>',
@@ -1400,6 +1626,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     infoCard.classList.add('is-open');
     bindCloseBtn();
+
+    // Tải lười chi tiết cho điểm đang xem mà không chặn hiển thị bản đồ
+    if (h.needsDetail) {
+      ensureHazardDetailAsync(h, function () {
+        if (!state.compareMode && state.routes[state.activeRouteIdx] === route && state.selectedHazardIdx === hazardIdx && infoCard.classList.contains('is-open')) {
+          renderHazardDetailPanel(route, hazardIdx);
+        }
+      });
+    }
 
     infoCard.querySelectorAll('.gar-hazard-tab').forEach(function (tabBtn) {
       tabBtn.addEventListener('click', function () {
@@ -1465,6 +1700,11 @@ document.addEventListener('DOMContentLoaded', function () {
       ].join('');
       infoCard.classList.add('is-open');
       bindCloseBtn();
+      if (h1 && h1.needsDetail) {
+        ensureHazardDetailAsync(h1, function () {
+          if (state.compareMode && infoCard.classList.contains('is-open')) { renderComparePanel(); }
+        });
+      }
       document.getElementById('gar-keep-only').addEventListener('click', function () {
         state.compareMode = false;
         renderHazardDetailPanel(r1, 0);
@@ -1517,6 +1757,14 @@ document.addEventListener('DOMContentLoaded', function () {
     infoCard.classList.add('is-open');
     bindCloseBtn();
     bindConfirmGoogleMapsBtn();
+
+    [h1Top, h2Top].forEach(function (topH) {
+      if (topH && topH.needsDetail) {
+        ensureHazardDetailAsync(topH, function () {
+          if (state.compareMode && infoCard.classList.contains('is-open')) { renderComparePanel(); }
+        });
+      }
+    });
 
     infoCard.querySelectorAll('.gar-compare-col').forEach(function (col) {
       var rIdx = parseInt(col.getAttribute('data-ridx'), 10);

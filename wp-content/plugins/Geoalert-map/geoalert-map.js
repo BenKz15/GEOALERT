@@ -67,6 +67,77 @@ document.addEventListener('DOMContentLoaded', function () {
   var maxDateStr = getVnDateStr(15);
   var MAX_RADIUS = 5000;
 
+  // --- BỘ NHỚ ĐỆM BỀN VỮNG (localStorage) DÙNG CHUNG GIỮA 2 TRANG ---
+  var STORAGE_PREFIX = 'ga_v95_';
+  var TTL_HISTORY_MS = 14 * 86400 * 1000; // Ngày lịch sử: lưu 14 ngày
+  var TTL_LIVE_MS    = 90 * 60 * 1000;    // Hôm nay / dự báo: lưu 90 phút
+
+  function getTtlForDate(dateStr) {
+    return (dateStr && dateStr < getVnDateStr(0)) ? TTL_HISTORY_MS : TTL_LIVE_MS;
+  }
+
+  function storageGet(subKey) {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_PREFIX + subKey);
+      if (!raw) { return null; }
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') { return null; }
+      if (parsed.exp && Date.now() > parsed.exp) {
+        window.localStorage.removeItem(STORAGE_PREFIX + subKey);
+        return null;
+      }
+      return parsed.val;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pruneStorageCache() {
+    try {
+      var entries = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf(STORAGE_PREFIX) === 0) {
+          var raw = window.localStorage.getItem(k);
+          var ts = 0;
+          var expired = false;
+          try {
+            var p = JSON.parse(raw);
+            ts = (p && p.ts) ? p.ts : 0;
+            if (p && p.exp && Date.now() > p.exp) { expired = true; }
+          } catch (err) { expired = true; }
+          entries.push({ key: k, ts: ts, expired: expired });
+        }
+      }
+      entries.forEach(function (it) {
+        if (it.expired) { window.localStorage.removeItem(it.key); }
+      });
+      var remaining = entries.filter(function (it) { return !it.expired; });
+      remaining.sort(function (a, b) { return a.ts - b.ts; });
+      var removeCount = Math.max(10, Math.ceil(remaining.length * 0.3));
+      for (var j = 0; j < Math.min(removeCount, remaining.length); j++) {
+        window.localStorage.removeItem(remaining[j].key);
+      }
+    } catch (e) {}
+  }
+
+  function storageSet(subKey, val, dateStr) {
+    var payload;
+    try {
+      payload = JSON.stringify({
+        ts: Date.now(),
+        exp: Date.now() + getTtlForDate(dateStr),
+        val: val
+      });
+      window.localStorage.setItem(STORAGE_PREFIX + subKey, payload);
+    } catch (e) {
+      pruneStorageCache();
+      try {
+        if (payload) { window.localStorage.setItem(STORAGE_PREFIX + subKey, payload); }
+      } catch (e2) {}
+    }
+  }
+
   var state = {
     lat: null,
     lon: null,
@@ -91,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var currentLayer3IconsData = [];
   var currentLayer3Date = todayStr;
 
-  // null = chưa kiểm tra, true = backend đã có /api/province-hotspots, false = đang dùng fallback quét theo điểm
+  // null = chưa kiểm tra, true = backend đã có /api/province-hotspots, false = dùng fallback quét theo điểm
   var provinceHotspotsSupported = null;
 
   var predictToken = 0;
@@ -101,7 +172,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var mapLoadAbortCtrl = null;
   var hotspotsAbortCtrl = null;
 
-  // Bộ nhớ đệm (Cache) trên trình duyệt tách riêng toàn tỉnh và theo từng điểm
+  // Cache L1 trong RAM (ảnh PNG Lớp 1 & 2 chỉ lưu ở RAM để tránh đầy localStorage)
   var provinceHotspotsCache = {};
   var pointHotspotsCache = {};
   var scannedIconsByDate = {};
@@ -475,6 +546,23 @@ document.addEventListener('DOMContentLoaded', function () {
     ].join('');
   }
 
+  function getCachedPredictPoint(lat, lon, dateStr) {
+    var cacheKey = Number(lat).toFixed(4) + '_' + Number(lon).toFixed(4) + '_' + dateStr;
+    if (predictPointCache[cacheKey]) { return predictPointCache[cacheKey]; }
+    var stored = storageGet('pt_' + cacheKey);
+    if (stored) {
+      predictPointCache[cacheKey] = stored;
+      return stored;
+    }
+    return null;
+  }
+
+  function saveCachedPredictPoint(lat, lon, dateStr, data) {
+    var cacheKey = Number(lat).toFixed(4) + '_' + Number(lon).toFixed(4) + '_' + dateStr;
+    predictPointCache[cacheKey] = data;
+    storageSet('pt_' + cacheKey, data, dateStr);
+  }
+
   function renderLayer3Icons() {
     layer3Group.clearLayers();
     if (!Array.isArray(currentLayer3IconsData) || !currentLayer3IconsData.length) { return; }
@@ -510,16 +598,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
       triMarker.on('click', function (ev) {
         L.DomEvent.stopPropagation(ev);
-        var cacheKey = lat.toFixed(4) + '_' + lon.toFixed(4) + '_' + dateText;
-        if (predictPointCache[cacheKey]) {
-          triMarker.bindPopup(buildTrianglePopupHtml(pt, dateText, predictPointCache[cacheKey], false)).openPopup();
+        var cachedDetail = getCachedPredictPoint(lat, lon, dateText);
+        if (cachedDetail) {
+          triMarker.bindPopup(buildTrianglePopupHtml(pt, dateText, cachedDetail, false)).openPopup();
           return;
         }
 
         triMarker.bindPopup(buildTrianglePopupHtml(pt, dateText, null, true)).openPopup();
         fetchPredictPoint({ lat: lat, lon: lon, dateStr: dateText }, null)
           .then(function (detailData) {
-            predictPointCache[cacheKey] = detailData;
+            saveCachedPredictPoint(lat, lon, dateText, detailData);
             triMarker.setPopupContent(buildTrianglePopupHtml(pt, dateText, detailData, false));
           })
           .catch(function () {
@@ -558,13 +646,15 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // Nhánh dự phòng khi Backend chưa có /api/province-hotspots: quét /api/map-layers bán kính 5km tại đúng điểm chọn
+  // Truyền kèm include_rasters=false để Backend bỏ qua bước vẽ 2 ảnh PNG nặng khi đã nâng cấp
   async function loadPointFallbackHotspots(selectedDate, latVal, lonVal) {
     var targetLat = (latVal !== null && latVal !== undefined && !Number.isNaN(Number(latVal))) ? Number(latVal) : DEFAULT_LAT;
     var targetLon = (lonVal !== null && lonVal !== undefined && !Number.isNaN(Number(lonVal))) ? Number(lonVal) : DEFAULT_LON;
-    var ptKey = selectedDate + '_' + targetLat.toFixed(3) + '_' + targetLon.toFixed(3);
+    var ptKey = selectedDate + '_' + targetLat.toFixed(2) + '_' + targetLon.toFixed(2);
 
-    if (pointHotspotsCache[ptKey]) {
-      var cachedPt = pointHotspotsCache[ptKey];
+    var cachedPt = pointHotspotsCache[ptKey] || storageGet('mpt_' + ptKey);
+    if (cachedPt) {
+      pointHotspotsCache[ptKey] = cachedPt;
       mergeAndRenderFallbackIcons(selectedDate, cachedPt.icons);
       hideErrorBanner();
       updateLegendMeta(cachedPt.meta_thresholds, cachedPt.weather_summary, cachedPt.source_mode);
@@ -591,7 +681,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var fbUrl = API_BASE + '/api/map-layers?date=' + encodeURIComponent(selectedDate)
         + '&lat=' + encodeURIComponent(targetLat.toFixed(6))
         + '&lon=' + encodeURIComponent(targetLon.toFixed(6))
-        + '&radius_m=5000';
+        + '&radius_m=5000&include_rasters=false';
 
       var res = await fetch(fbUrl, fetchOpts);
       var data = await res.json().catch(function () { return {}; });
@@ -607,12 +697,15 @@ document.addEventListener('DOMContentLoaded', function () {
         ? data.layer_2_icons
         : (Array.isArray(data.icons) ? data.icons : []);
 
-      pointHotspotsCache[ptKey] = {
+      var pack = {
         icons: iconsList,
         meta_thresholds: data.meta_thresholds,
         weather_summary: data.weather_summary,
         source_mode: data.source_mode
       };
+      pointHotspotsCache[ptKey] = pack;
+      storageSet('mpt_' + ptKey, pack, selectedDate);
+      storageSet('tile_' + ptKey, iconsList, selectedDate);
 
       mergeAndRenderFallbackIcons(selectedDate, iconsList);
       hideErrorBanner();
@@ -643,15 +736,16 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    // Nếu đã biết Backend chưa có /api/province-hotspots, chạy thẳng quét theo điểm hiện tại
     if (provinceHotspotsSupported === false) {
       return loadPointFallbackHotspots(selectedDate, state.lat, state.lon);
     }
 
-    if (provinceHotspotsCache[selectedDate]) {
-      var cached = provinceHotspotsCache[selectedDate];
+    var cached = provinceHotspotsCache[selectedDate] || storageGet('prov_' + selectedDate);
+    if (cached && Array.isArray(cached.icons)) {
+      provinceHotspotsSupported = true;
+      provinceHotspotsCache[selectedDate] = cached;
       currentLayer3Date = selectedDate;
-      currentLayer3IconsData = cached.icons || [];
+      currentLayer3IconsData = cached.icons;
       renderLayer3Icons();
       hideErrorBanner();
       updateLegendMeta(cached.meta_thresholds, cached.weather_summary, cached.source_mode);
@@ -674,7 +768,6 @@ document.addEventListener('DOMContentLoaded', function () {
       var fetchOpts = controller ? { signal: controller.signal } : {};
       var res = await fetch(API_BASE + '/api/province-hotspots?date=' + encodeURIComponent(selectedDate), fetchOpts);
 
-      // Backend chưa triển khai /api/province-hotspots -> chuyển sang quét theo điểm chọn thực tế
       if (res.status === 404) {
         clearTimeout(coldStartTimer);
         if (token !== hotspotsToken) { return; }
@@ -696,12 +789,14 @@ document.addEventListener('DOMContentLoaded', function () {
         ? data.icons
         : (Array.isArray(data.layer_2_icons) ? data.layer_2_icons : []);
 
-      provinceHotspotsCache[selectedDate] = {
+      var provPack = {
         icons: iconsList,
         meta_thresholds: data.meta_thresholds,
         weather_summary: data.weather_summary,
         source_mode: data.source_mode
       };
+      provinceHotspotsCache[selectedDate] = provPack;
+      storageSet('prov_' + selectedDate, provPack, selectedDate);
 
       currentLayer3Date = selectedDate;
       currentLayer3IconsData = iconsList;
@@ -746,7 +841,6 @@ document.addEventListener('DOMContentLoaded', function () {
       layer2Overlay.addTo(layer2Group);
     }
 
-    // Đồng bộ luôn icon tam giác nếu /api/map-layers có trả kèm
     if (provinceHotspotsSupported !== true && Array.isArray(data.layer_2_icons) && selectedDate) {
       mergeAndRenderFallbackIcons(selectedDate, data.layer_2_icons);
     }
@@ -1227,12 +1321,12 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    var cacheKey = state.lat.toFixed(4) + '_' + state.lon.toFixed(4) + '_' + state.date;
-    if (predictPointCache[cacheKey]) {
+    var cached = getCachedPredictPoint(state.lat, state.lon, state.date);
+    if (cached) {
       predictToken++;
       clearMaxRadiusMarker();
       renderSelection('');
-      renderPredictionResult(predictPointCache[cacheKey]);
+      renderPredictionResult(cached);
       return;
     }
 
@@ -1260,7 +1354,7 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(function (res) {
         clearTimeout(coldTimer);
         if (token !== predictToken) { return; }
-        predictPointCache[cacheKey] = res;
+        saveCachedPredictPoint(state.lat, state.lon, state.date, res);
         renderPredictionResult(res);
       })
       .catch(function (err) {
