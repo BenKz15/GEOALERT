@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var API_BASE = 'https://geoalert-api.onrender.com';
   var OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
   var DANGER_THRESHOLD = 85; // Ngưỡng Nguy cơ cao / Lõi ưu tiên theo chuẩn V9.5e (>= 85%)
-  var ROUTE_CORRIDOR_TOLERANCE_M = 60; // Lấy icon điểm nóng nằm trong phạm vi +-60m kể từ tuyến đường
+  var ROUTE_CORRIDOR_TOLERANCE_M = 75; // Lấy icon điểm nóng nằm trong phạm vi +-75m kể từ tim tuyến đường
   var HAZARD_YELLOW_SEGMENT_RADIUS_M = 450; // Tô màu vàng đoạn đường lân cận điểm cảnh báo tam giác
   var LAM_DONG_BOUNDS = L.latLngBounds([11.15, 107.30], [12.30, 108.85]);
 
@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded', function () {
   L.control.scale({ metric: true, imperial: false, position: 'bottomright' }).addTo(map);
   L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 
-  // --- BƯỚC 3, 5, 7 & 8: Font chữ pill + Animation tam giác đỏ + Hover tuyến + Nút Google Maps ---
+  // --- Font chữ pill + Animation tam giác đỏ + Hover tuyến + Nút Google Maps ---
   if (!document.getElementById('geoalert-route-pill-fix-styles')) {
     var pillStyle = document.createElement('style');
     pillStyle.id = 'geoalert-route-pill-fix-styles';
@@ -179,7 +179,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var suggestList = document.getElementById('gar-suggest-list');
   var infoCard = document.getElementById('gar-info-card');
 
-  // --- BƯỚC 2: Ô chọn ngày bên cạnh nhãn "Trực tiếp (Hiện tại)" ---
+  // --- Ô chọn ngày bên cạnh nhãn "Trực tiếp (Hiện tại)" ---
   function getVnDateWithOffset(offsetDays) {
     var vnNow = new Date(Date.now() + 7 * 3600 * 1000);
     var d = new Date(vnNow.getTime() + (offsetDays || 0) * 86400 * 1000);
@@ -187,7 +187,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   var dateInput = document.getElementById('gar-date-input');
-  var liveBadgeEl = leftStack ? leftStack.querySelector('.gar-live-badge, [data-gar-live-badge]') : null;
+  var liveBadgeEl = leftStack ? leftStack.querySelector('.gar-live-pill, .gar-live-badge, [data-gar-live-badge]') : null;
 
   if (!liveBadgeEl && leftStack) {
     var nodes = leftStack.querySelectorAll('span, div, button');
@@ -249,11 +249,15 @@ document.addEventListener('DOMContentLoaded', function () {
     selectedHazardIdx: 0
   };
 
+  // null = chưa kiểm tra, true = backend có /api/province-hotspots, false = quét đa đoạn 5km dọc tuyến
+  var provinceHotspotsSupported = null;
+
   var routeVisualRefs = [];
   var suggestTimer = null;
   var routeSearchToken = 0;
   var predictPointCache = {};
-  var mapLayersIconsCache = {};
+  var provinceHotspotsCache = {};
+  var corridorTileCache = {};
 
   if (dateInput) {
     dateInput.max = maxAllowedDateStr;
@@ -336,7 +340,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return minDist;
   }
 
-  // --- BƯỚC 8: Tô màu vàng đoạn đường đi qua khu vực cảnh báo icon tam giác ---
+  // --- Tô màu vàng đoạn đường đi qua khu vực cảnh báo icon tam giác ---
   function renderYellowHazardSegments(route) {
     yellowSegmentLayerGroup.clearLayers();
     var coords = (route && Array.isArray(route.coords)) ? route.coords : [];
@@ -379,7 +383,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // --- BƯỚC 8: Tìm tuyến ít nguy hiểm nhất trong danh sách tuyến có cảnh báo ---
+  // --- Tìm tuyến ít nguy hiểm nhất trong danh sách tuyến có cảnh báo ---
   function getLeastHazardousRouteIndex(routesList) {
     if (!Array.isArray(routesList) || !routesList.length) { return 0; }
     var bestIdx = 0;
@@ -711,7 +715,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return LAM_DONG_BOUNDS.contains(coords[0]) ? [coords[0]] : [];
     }
 
-    var count = Math.min(maxSamples, Math.max(4, Math.ceil(total / 2500)));
+    var count = Math.min(maxSamples, Math.max(4, Math.ceil(total / 2000)));
     var sampled = [];
     for (var s = 0; s <= count; s++) {
       var target = (total * s) / count;
@@ -723,6 +727,54 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
     return sampled;
+  }
+
+  // Chia tuyến đường thành các tâm quét bán kính 5 km cách nhau ~7,5 km để phủ kín toàn bộ tuyến đường
+  function buildScanCentersAlongRoute(coords, stepM) {
+    if (!Array.isArray(coords) || !coords.length) { return []; }
+    var centers = [];
+    var lastCenter = null;
+    var accumDist = 0;
+
+    for (var i = 0; i < coords.length; i++) {
+      var pt = coords[i];
+      if (!LAM_DONG_BOUNDS.contains(pt)) {
+        continue;
+      }
+      if (!lastCenter) {
+        centers.push([Number(pt[0].toFixed(5)), Number(pt[1].toFixed(5))]);
+        lastCenter = pt;
+        accumDist = 0;
+      } else {
+        var segD = haversineM(coords[i - 1][0], coords[i - 1][1], pt[0], pt[1]);
+        accumDist += segD;
+        if (accumDist >= stepM) {
+          centers.push([Number(pt[0].toFixed(5)), Number(pt[1].toFixed(5))]);
+          lastCenter = pt;
+          accumDist = 0;
+        }
+      }
+    }
+
+    for (var j = coords.length - 1; j >= 0; j--) {
+      if (LAM_DONG_BOUNDS.contains(coords[j])) {
+        var endPt = coords[j];
+        if (!lastCenter || haversineM(lastCenter[0], lastCenter[1], endPt[0], endPt[1]) > 2500) {
+          centers.push([Number(endPt[0].toFixed(5)), Number(endPt[1].toFixed(5))]);
+        }
+        break;
+      }
+    }
+
+    if (centers.length > 16) {
+      var reduced = [];
+      for (var k = 0; k < 16; k++) {
+        var idx = Math.round((k * (centers.length - 1)) / 15);
+        reduced.push(centers[idx]);
+      }
+      return reduced;
+    }
+    return centers;
   }
 
   function buildSimpleWhyV95e(inputs) {
@@ -793,21 +845,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return data;
   }
 
-  async function fetchCorridorHotspotIcons(coords, dateStr) {
-    if (!Array.isArray(coords) || !coords.length) { return []; }
-    var icons = mapLayersIconsCache[dateStr];
-    if (!icons) {
-      try {
-        var res = await fetch(API_BASE + '/api/map-layers?date=' + encodeURIComponent(dateStr));
-        if (!res.ok) { return []; }
-        var layerData = await res.json();
-        icons = Array.isArray(layerData.layer_2_icons) ? layerData.layer_2_icons : [];
-        mapLayersIconsCache[dateStr] = icons;
-      } catch (e) {
-        return [];
-      }
-    }
-
+  function filterIconsOnCorridor(icons, coords) {
     var matched = [];
     for (var i = 0; i < icons.length; i++) {
       var pt = icons[i];
@@ -843,12 +881,101 @@ document.addEventListener('DOMContentLoaded', function () {
     return matched;
   }
 
+  async function fetchCorridorHotspotIcons(coords, dateStr, token) {
+    if (!Array.isArray(coords) || !coords.length) { return []; }
+
+    // 1. Ưu tiên gọi /api/province-hotspots?date=... nếu Backend đã hỗ trợ
+    if (provinceHotspotsSupported !== false) {
+      if (provinceHotspotsCache[dateStr]) {
+        return filterIconsOnCorridor(provinceHotspotsCache[dateStr], coords);
+      }
+      try {
+        var provRes = await fetch(API_BASE + '/api/province-hotspots?date=' + encodeURIComponent(dateStr));
+        if (token !== undefined && token !== routeSearchToken) { return []; }
+
+        if (provRes.status === 404) {
+          provinceHotspotsSupported = false;
+        } else if (provRes.ok) {
+          var provData = await provRes.json();
+          var provIcons = Array.isArray(provData.icons)
+            ? provData.icons
+            : (Array.isArray(provData.layer_2_icons) ? provData.layer_2_icons : []);
+          provinceHotspotsSupported = true;
+          provinceHotspotsCache[dateStr] = provIcons;
+          return filterIconsOnCorridor(provIcons, coords);
+        }
+      } catch (e) {}
+    }
+
+    // 2. Nhánh dự phòng: Quét đa đoạn bán kính 5 km dọc toàn bộ tuyến đường trong Lâm Đồng
+    var centers = buildScanCentersAlongRoute(coords, 7500);
+    if (!centers.length) { return []; }
+
+    var allIcons = [];
+    var seen = {};
+    function collectIcons(list) {
+      (Array.isArray(list) ? list : []).forEach(function (it) {
+        var k = Number(it.lat).toFixed(5) + '_' + Number(it.lon).toFixed(5);
+        if (!seen[k]) {
+          seen[k] = true;
+          allIcons.push(it);
+        }
+      });
+    }
+
+    var uncachedCenters = [];
+    centers.forEach(function (c) {
+      var tileKey = dateStr + '_' + c[0].toFixed(2) + '_' + c[1].toFixed(2);
+      if (corridorTileCache[tileKey]) {
+        collectIcons(corridorTileCache[tileKey]);
+      } else {
+        uncachedCenters.push({ lat: c[0], lon: c[1], tileKey: tileKey });
+      }
+    });
+
+    if (uncachedCenters.length > 0) {
+      var idxPtr = 0;
+      var concurrency = Math.min(3, uncachedCenters.length);
+
+      async function tileWorker() {
+        while (idxPtr < uncachedCenters.length) {
+          if (token !== undefined && token !== routeSearchToken) { return; }
+          var item = uncachedCenters[idxPtr++];
+          try {
+            var url = API_BASE + '/api/map-layers?date=' + encodeURIComponent(dateStr)
+              + '&lat=' + encodeURIComponent(item.lat.toFixed(6))
+              + '&lon=' + encodeURIComponent(item.lon.toFixed(6))
+              + '&radius_m=5000';
+            var res = await fetch(url);
+            if (token !== undefined && token !== routeSearchToken) { return; }
+            if (res.ok) {
+              var layerData = await res.json();
+              var icons = Array.isArray(layerData.layer_2_icons)
+                ? layerData.layer_2_icons
+                : (Array.isArray(layerData.icons) ? layerData.icons : []);
+              corridorTileCache[item.tileKey] = icons;
+              collectIcons(icons);
+            }
+          } catch (e) {}
+        }
+      }
+
+      var workers = [];
+      for (var w = 0; w < concurrency; w++) {
+        workers.push(tileWorker());
+      }
+      await Promise.all(workers);
+    }
+
+    return filterIconsOnCorridor(allIcons, coords);
+  }
+
   async function scanHazardsOnRoute(coords, onProgress, token) {
-    var sampled = samplePointsAlongRoute(coords, 10);
+    var sampled = samplePointsAlongRoute(coords, 14);
     var targetDateStr = getTargetScanDateStr();
     var found = [];
 
-    var corridorIconsPromise = fetchCorridorHotspotIcons(coords, targetDateStr);
+    var corridorIconsPromise = fetchCorridorHotspotIcons(coords, targetDateStr, token);
 
     if (sampled.length > 0) {
       var total = sampled.length;
@@ -1533,7 +1660,7 @@ document.addEventListener('DOMContentLoaded', function () {
       state.activeRouteIdx = 0;
       renderMapRoutes();
 
-      showLoadingPanel('Đang quét dự báo sạt lở dọc tuyến đường đã chọn...', token);
+      showLoadingPanel('Đang quét điểm nóng & địa hình dọc tuyến đường đã chọn...', token);
       primaryRoute.hazards = await scanHazardsOnRoute(primaryRoute.coords, function (done, total) {
         showLoadingPanel('Đang quét dự báo sạt lở dọc tuyến (' + done + '/' + total + ' điểm)...', token);
       }, token);

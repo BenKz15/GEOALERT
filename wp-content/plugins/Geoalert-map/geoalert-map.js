@@ -83,13 +83,16 @@ document.addEventListener('DOMContentLoaded', function () {
   // Mặc định khi mở web CHỈ bật Lớp 3 (Icon tam giác); Lớp 1 & 2 tắt mặc định
   var layer1Group = L.layerGroup();            // Lớp 1: Phân vùng nguy cơ (30m)
   var layer2Group = L.layerGroup();            // Lớp 2: Điểm nóng ưu tiên (lõi 2 vùng)
-  var layer3Group = L.layerGroup().addTo(map); // Lớp 3: Icon tam giác toàn tỉnh (Mặc định bật)
+  var layer3Group = L.layerGroup().addTo(map); // Lớp 3: Icon tam giác (Mặc định bật)
 
   var layer1Overlay = null;
   var layer2Overlay = null;
   var currentOverlayBounds = null;
   var currentLayer3IconsData = [];
   var currentLayer3Date = todayStr;
+
+  // null = chưa kiểm tra, true = backend đã có /api/province-hotspots, false = đang dùng fallback quét theo điểm
+  var provinceHotspotsSupported = null;
 
   var predictToken = 0;
   var mapLoadToken = 0;
@@ -98,8 +101,10 @@ document.addEventListener('DOMContentLoaded', function () {
   var mapLoadAbortCtrl = null;
   var hotspotsAbortCtrl = null;
 
-  // Bộ nhớ đệm (Cache) trên trình duyệt giúp chuyển ngày/điểm đã xem cực nhanh
+  // Bộ nhớ đệm (Cache) trên trình duyệt tách riêng toàn tỉnh và theo từng điểm
   var provinceHotspotsCache = {};
+  var pointHotspotsCache = {};
+  var scannedIconsByDate = {};
   var mapLayersCache = {};
   var predictPointCache = {};
 
@@ -414,7 +419,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   map.on('zoomend viewreset moveend', applyRadiusClip);
 
-  // --- LỚP 3: ICON TAM GIÁC ĐỎ TOÀN TỈNH LÂM ĐỒNG (KHÔNG GIỚI HẠN BỞI BÁN KÍNH) ---
+  // --- LỚP 3: ICON TAM GIÁC ĐỎ (KHÔNG GIỚI HẠN BỞI BÁN KÍNH) ---
   function buildTrianglePopupHtml(pt, dateText, detailData, isLoadingDetail) {
     var lat = Number(pt.lat);
     var lon = Number(pt.lon);
@@ -526,6 +531,100 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // Gộp icon mới vào danh sách đã quét của ngày đó (lọc trùng tọa độ) và vẽ lại Lớp 3
+  function mergeAndRenderFallbackIcons(selectedDate, newIcons) {
+    if (!Array.isArray(scannedIconsByDate[selectedDate])) {
+      scannedIconsByDate[selectedDate] = [];
+    }
+    var existing = scannedIconsByDate[selectedDate];
+    var seen = {};
+    existing.forEach(function (it) {
+      seen[Number(it.lat).toFixed(5) + '_' + Number(it.lon).toFixed(5)] = true;
+    });
+
+    (Array.isArray(newIcons) ? newIcons : []).forEach(function (it) {
+      var k = Number(it.lat).toFixed(5) + '_' + Number(it.lon).toFixed(5);
+      if (!seen[k]) {
+        seen[k] = true;
+        var copy = Object.assign({}, it);
+        if (!copy.date) { copy.date = selectedDate; }
+        existing.push(copy);
+      }
+    });
+
+    currentLayer3Date = selectedDate;
+    currentLayer3IconsData = existing;
+    renderLayer3Icons();
+  }
+
+  // Nhánh dự phòng khi Backend chưa có /api/province-hotspots: quét /api/map-layers bán kính 5km tại đúng điểm chọn
+  async function loadPointFallbackHotspots(selectedDate, latVal, lonVal) {
+    var targetLat = (latVal !== null && latVal !== undefined && !Number.isNaN(Number(latVal))) ? Number(latVal) : DEFAULT_LAT;
+    var targetLon = (lonVal !== null && lonVal !== undefined && !Number.isNaN(Number(lonVal))) ? Number(lonVal) : DEFAULT_LON;
+    var ptKey = selectedDate + '_' + targetLat.toFixed(3) + '_' + targetLon.toFixed(3);
+
+    if (pointHotspotsCache[ptKey]) {
+      var cachedPt = pointHotspotsCache[ptKey];
+      mergeAndRenderFallbackIcons(selectedDate, cachedPt.icons);
+      hideErrorBanner();
+      updateLegendMeta(cachedPt.meta_thresholds, cachedPt.weather_summary, cachedPt.source_mode);
+      return;
+    }
+
+    var token = ++hotspotsToken;
+    var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    hotspotsAbortCtrl = controller;
+
+    var areaMsg = (latVal !== null && latVal !== undefined)
+      ? ('quanh điểm chọn (' + targetLat.toFixed(4) + ', ' + targetLon.toFixed(4) + ')')
+      : 'tại khu vực mặc định';
+    showLoadingBanner('Đang quét các điểm nóng cảnh báo ' + areaMsg + ' ngày ' + selectedDate + '...');
+
+    var coldStartTimer = setTimeout(function () {
+      if (token === hotspotsToken) {
+        showLoadingBanner('Đang khởi động máy chủ dự báo và cập nhật dữ liệu thời tiết (có thể mất 20–40 giây ở lần mở đầu)...');
+      }
+    }, 2500);
+
+    try {
+      var fetchOpts = controller ? { signal: controller.signal } : {};
+      var fbUrl = API_BASE + '/api/map-layers?date=' + encodeURIComponent(selectedDate)
+        + '&lat=' + encodeURIComponent(targetLat.toFixed(6))
+        + '&lon=' + encodeURIComponent(targetLon.toFixed(6))
+        + '&radius_m=5000';
+
+      var res = await fetch(fbUrl, fetchOpts);
+      var data = await res.json().catch(function () { return {}; });
+      clearTimeout(coldStartTimer);
+      if (token !== hotspotsToken) { return; }
+
+      if (!res.ok || (data.status && data.status !== 'ok')) {
+        var detailMsg = (data.detail && data.detail.message) || data.detail || data.message || 'Thiếu dữ liệu khí tượng cho ngày này.';
+        throw new Error(typeof detailMsg === 'string' ? detailMsg : 'Thiếu dữ liệu khí tượng cho ngày này.');
+      }
+
+      var iconsList = Array.isArray(data.layer_2_icons)
+        ? data.layer_2_icons
+        : (Array.isArray(data.icons) ? data.icons : []);
+
+      pointHotspotsCache[ptKey] = {
+        icons: iconsList,
+        meta_thresholds: data.meta_thresholds,
+        weather_summary: data.weather_summary,
+        source_mode: data.source_mode
+      };
+
+      mergeAndRenderFallbackIcons(selectedDate, iconsList);
+      hideErrorBanner();
+      updateLegendMeta(data.meta_thresholds, data.weather_summary, data.source_mode);
+    } catch (err) {
+      clearTimeout(coldStartTimer);
+      if (token !== hotspotsToken || (err && err.name === 'AbortError')) { return; }
+      mergeAndRenderFallbackIcons(selectedDate, []);
+      showErrorBanner('Không thể tải điểm nóng cảnh báo: ' + (err && err.message ? err.message : 'Lỗi kết nối máy chủ dự báo.'));
+    }
+  }
+
   // Luồng 1: Tải Lớp 3 toàn tỉnh Lâm Đồng (GET /api/province-hotspots?date=YYYY-MM-DD)
   async function loadProvinceHotspots(selectedDate) {
     var currentMax = getVnDateStr(15);
@@ -542,6 +641,11 @@ document.addEventListener('DOMContentLoaded', function () {
       currentLayer3IconsData = [];
       showErrorBanner('Ngày chọn (' + (selectedDate || 'trống') + ') vượt quá giới hạn dự báo tối đa +15 ngày (' + currentMax + ').');
       return;
+    }
+
+    // Nếu đã biết Backend chưa có /api/province-hotspots, chạy thẳng quét theo điểm hiện tại
+    if (provinceHotspotsSupported === false) {
+      return loadPointFallbackHotspots(selectedDate, state.lat, state.lon);
     }
 
     if (provinceHotspotsCache[selectedDate]) {
@@ -570,15 +674,12 @@ document.addEventListener('DOMContentLoaded', function () {
       var fetchOpts = controller ? { signal: controller.signal } : {};
       var res = await fetch(API_BASE + '/api/province-hotspots?date=' + encodeURIComponent(selectedDate), fetchOpts);
 
-      // Dự phòng nếu Backend chưa cập nhật endpoint /api/province-hotspots (404)
+      // Backend chưa triển khai /api/province-hotspots -> chuyển sang quét theo điểm chọn thực tế
       if (res.status === 404) {
-        var fbLat = state.lat !== null ? state.lat : DEFAULT_LAT;
-        var fbLon = state.lon !== null ? state.lon : DEFAULT_LON;
-        var fbUrl = API_BASE + '/api/map-layers?date=' + encodeURIComponent(selectedDate)
-          + '&lat=' + encodeURIComponent(fbLat)
-          + '&lon=' + encodeURIComponent(fbLon)
-          + '&radius_m=5000';
-        res = await fetch(fbUrl, fetchOpts);
+        clearTimeout(coldStartTimer);
+        if (token !== hotspotsToken) { return; }
+        provinceHotspotsSupported = false;
+        return loadPointFallbackHotspots(selectedDate, state.lat, state.lon);
       }
 
       var data = await res.json().catch(function () { return {}; });
@@ -590,6 +691,7 @@ document.addEventListener('DOMContentLoaded', function () {
         throw new Error(typeof detailMsg === 'string' ? detailMsg : 'Thiếu dữ liệu khí tượng cho ngày này.');
       }
 
+      provinceHotspotsSupported = true;
       var iconsList = Array.isArray(data.icons)
         ? data.icons
         : (Array.isArray(data.layer_2_icons) ? data.layer_2_icons : []);
@@ -615,7 +717,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  function applyRasterLayersFromData(data) {
+  function applyRasterLayersFromData(data, selectedDate) {
     layer1Group.clearLayers();
     layer2Group.clearLayers();
     layer1Overlay = null;
@@ -642,6 +744,11 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       layer2Overlay.on('add load', applyRadiusClip);
       layer2Overlay.addTo(layer2Group);
+    }
+
+    // Đồng bộ luôn icon tam giác nếu /api/map-layers có trả kèm
+    if (provinceHotspotsSupported !== true && Array.isArray(data.layer_2_icons) && selectedDate) {
+      mergeAndRenderFallbackIcons(selectedDate, data.layer_2_icons);
     }
 
     applyRadiusClip();
@@ -676,7 +783,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var cacheKey = selectedDate + '_' + targetLat.toFixed(4) + '_' + targetLon.toFixed(4) + '_' + targetRadius;
     if (mapLayersCache[cacheKey]) {
       var cachedLayer = mapLayersCache[cacheKey];
-      applyRasterLayersFromData(cachedLayer);
+      applyRasterLayersFromData(cachedLayer, selectedDate);
       hideErrorBanner();
       updateLegendMeta(cachedLayer.meta_thresholds, cachedLayer.weather_summary, cachedLayer.source_mode);
       return;
@@ -712,7 +819,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       mapLayersCache[cacheKey] = data;
-      applyRasterLayersFromData(data);
+      applyRasterLayersFromData(data, selectedDate);
       hideErrorBanner();
       updateLegendMeta(data.meta_thresholds, data.weather_summary, data.source_mode);
     } catch (err) {
@@ -813,7 +920,7 @@ document.addEventListener('DOMContentLoaded', function () {
       .addTo(map);
   }
 
-  // --- PHẦN "VÌ SAO?" (Tiêu đề gọn + 4 thanh xanh lá luôn hoạt động theo dữ liệu thực) ---
+  // --- PHẦN "VÌ SAO?" ---
   function renderWhySection(containerEl, data) {
     if (!containerEl || !data) { return; }
     var cObj = data.contributions || {};
@@ -1190,6 +1297,8 @@ document.addEventListener('DOMContentLoaded', function () {
     runPredict();
     if (isRasterLayerEnabled()) {
       loadPointMapLayers(state.date, state.lat, state.lon, state.radius);
+    } else if (provinceHotspotsSupported !== true) {
+      loadPointFallbackHotspots(state.date, state.lat, state.lon);
     }
   }
 
@@ -1215,19 +1324,22 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
-  // Nút kiểm chứng trên bản đồ hoạt động tức thì
+  // Nút kiểm chứng trên bản đồ hoạt động tức thì (gán tọa độ trước khi tải Lớp 3)
   window.runGeoAlertVerificationPoint = function (item) {
     if (!item) { return; }
     var targetDate = item.date || getVnDateStr(0);
-    var needReloadHotspots = (state.date !== targetDate);
+    var numLat = Number(item.lat);
+    var numLon = Number(item.lon);
     if (dateInput) {
       dateInput.value = targetDate;
     }
     state.date = targetDate;
-    if (needReloadHotspots) {
+    state.lat = numLat;
+    state.lon = numLon;
+    if (provinceHotspotsSupported === true) {
       loadProvinceHotspots(targetDate);
     }
-    setPoint(Number(item.lat), Number(item.lon), item.label, false, 15);
+    setPoint(numLat, numLon, item.label, false, 15);
   };
   runGeoAlertVerificationPoint = window.runGeoAlertVerificationPoint;
 
@@ -1427,6 +1539,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Mặc định khi mở web chỉ tải Lớp 3 (Icon tam giác toàn tỉnh)
+  // Mặc định khi mở web chỉ tải Lớp 3
   loadProvinceHotspots(state.date);
 });
