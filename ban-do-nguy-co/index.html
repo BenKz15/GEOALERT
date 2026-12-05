@@ -58,7 +58,7 @@ img:is([sizes=auto i],[sizes^="auto," i]){contain-intrinsic-size:3000px 1500px}
 <style id="core-block-supports-inline-css">
 .wp-container-core-navigation-is-layout-6e943505{justify-content:flex-end;}.wp-container-core-group-is-layout-fbffc046{flex-wrap:nowrap;gap:var(--wp--preset--spacing--10);justify-content:flex-end;}.wp-container-core-group-is-layout-ec1e7a1e{flex-wrap:nowrap;justify-content:space-between;}.wp-container-core-columns-is-layout-794e3cfa{flex-wrap:nowrap;}.wp-container-core-group-is-layout-cf54d0a6{justify-content:space-between;align-items:flex-start;}
 </style>
-<link rel="stylesheet" id="geoalert-style-css" href="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-style.css?ver=1792836970" media="all">
+<link rel="stylesheet" id="geoalert-style-css" href="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-style.css?ver=20261205v3" media="all">
 <style id="geoalert-v95e-30m-css">
 /* Giữ sắc nét ô lưới raster 30m khi zoom trên Leaflet */
 .leaflet-image-layer,
@@ -163,6 +163,15 @@ img:is([sizes=auto i],[sizes^="auto," i]){contain-intrinsic-size:3000px 1500px}
   color: #475569;
   font-style: italic;
 }
+
+.ga-tri-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
 </style>
 <script src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-v92.js?ver=1792836970"></script>
 <style id="twentytwentyfive-style-inline-css">
@@ -215,20 +224,20 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
 		<h1 class="wp-block-post-title">Bản đồ nguy cơ</h1>
 		<div class="entry-content alignfull wp-block-post-content has-global-padding is-layout-constrained wp-block-post-content-is-layout-constrained">    <div class="ga-app">
       <div class="ga-main">
-        <!-- THANH CHỌN NHANH VÙNG CHIẾN LƯỢC -->
+        <!-- THANH CHỌN NHANH 5 ĐIỂM NÓNG CHIẾN LƯỢC -->
         <div class="ga-zones-bar" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-          <button type="button" class="ga-zone-btn" onclick="zoomToZone(11.939272, 108.461561, 14, 'Trung tâm Đà Lạt')" style="padding:6px 12px;font-size:13px;border-radius:4px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;">🌿 Đà Lạt</button>
-          <button type="button" class="ga-zone-btn" onclick="zoomToZone(11.896950, 108.451639, 15, 'Đèo Prenn')" style="padding:6px 12px;font-size:13px;border-radius:4px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;">⛰️ Đèo Prenn</button>
-          <button type="button" class="ga-zone-btn" onclick="zoomToZone(11.904572, 108.463161, 15, 'Đèo Mimosa')" style="padding:6px 12px;font-size:13px;border-radius:4px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;">🚗 Đèo Mimosa</button>
-          <button type="button" class="ga-zone-btn" onclick="zoomToZone(12.222164, 108.772731, 15, 'Đèo Khánh Lê')" style="padding:6px 12px;font-size:13px;border-radius:4px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;">🏔️ Đèo Khánh Lê</button>
-          <button type="button" class="ga-zone-btn" onclick="zoomToZone(11.455406, 107.717100, 15, 'Đèo Bảo Lộc')" style="padding:6px 12px;font-size:13px;border-radius:4px;border:1px solid #E0115F;background:#fdf2f4;color:#E0115F;cursor:pointer;font-weight:600;">⚠️ Đèo Bảo Lộc</button>
+          <button type="button" class="ga-zone-btn" data-lat="11.939272" data-lon="108.461561" data-zoom="14" data-label="Trung tâm Đà Lạt" onclick="zoomToZone(11.939272, 108.461561, 14, 'Trung tâm Đà Lạt')" style="padding:6px 12px;font-size:13px;font-family:inherit;border-radius:6px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;white-space:nowrap;">🌿 Đà Lạt</button>
+          <button type="button" class="ga-zone-btn" data-lat="11.896950" data-lon="108.451639" data-zoom="15" data-label="Đèo Prenn" onclick="zoomToZone(11.896950, 108.451639, 15, 'Đèo Prenn')" style="padding:6px 12px;font-size:13px;font-family:inherit;border-radius:6px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;white-space:nowrap;">⛰️ Đèo Prenn</button>
+          <button type="button" class="ga-zone-btn" data-lat="11.904572" data-lon="108.463161" data-zoom="15" data-label="Đèo Mimosa" onclick="zoomToZone(11.904572, 108.463161, 15, 'Đèo Mimosa')" style="padding:6px 12px;font-size:13px;font-family:inherit;border-radius:6px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;white-space:nowrap;">🚗 Đèo Mimosa</button>
+          <button type="button" class="ga-zone-btn" data-lat="12.222164" data-lon="108.772731" data-zoom="15" data-label="Đèo Khánh Lê" onclick="zoomToZone(12.222164, 108.772731, 15, 'Đèo Khánh Lê')" style="padding:6px 12px;font-size:13px;font-family:inherit;border-radius:6px;border:1px solid #1F4D2B;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-weight:600;white-space:nowrap;">🏔️ Đèo Khánh Lê</button>
+          <button type="button" class="ga-zone-btn" data-lat="11.455406" data-lon="107.717100" data-zoom="15" data-label="Đèo Bảo Lộc" onclick="zoomToZone(11.455406, 107.717100, 15, 'Đèo Bảo Lộc')" style="padding:6px 12px;font-size:13px;font-family:inherit;border-radius:6px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;cursor:pointer;font-weight:600;white-space:nowrap;">⚠️ Đèo Bảo Lộc</button>
         </div>
 
-        <!-- THANH CHỌN NGÀY ĐỒNG BỘ LỚP 1 & LỚP 2 (KHÓA MAX = HÔM NAY + 15 NGÀY UTC+7) -->
+        <!-- THANH CHỌN NGÀY ĐỒNG BỘ 3 LỚP BẢN ĐỒ (KHÓA MAX = HÔM NAY + 15 NGÀY UTC+7) -->
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;font-size:13px;">
           <label for="ga-date-input" style="font-weight:600;color:#1e293b;">Ngày đánh giá / dự báo:</label>
-          <input type="date" id="ga-date-input" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;background:#fff;">
-          <button type="button" id="ga-today-btn" style="padding:5px 10px;border:1px solid #1F4D2B;border-radius:6px;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-size:12px;font-weight:600;">Hôm nay</button>
+          <input type="date" id="ga-date-input" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;font-family:inherit;background:#fff;">
+          <button type="button" id="ga-today-btn" style="padding:5px 10px;border:1px solid #1F4D2B;border-radius:6px;background:#f0f7f2;color:#1F4D2B;cursor:pointer;font-size:12px;font-family:inherit;font-weight:600;">Hôm nay</button>
           <span id="ga-source-mode-badge" style="font-size:12px;color:#475569;"></span>
         </div>
 
@@ -249,8 +258,8 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;font-size:13px;">
             <label for="ga-st-select" style="font-weight:600;color:#1e293b;">Chọn mốc kiểm chứng:</label>
-            <select id="ga-st-select" style="flex:1;min-width:240px;padding:6px 8px;font-size:13px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;"></select>
-            <button type="button" id="ga-st-apply-btn" style="padding:6px 14px;font-size:13px;border-radius:6px;border:none;background:#1F4D2B;color:#fff;cursor:pointer;font-weight:600;">Kiểm chứng trên bản đồ</button>
+            <select id="ga-st-select" style="flex:1;min-width:240px;padding:6px 8px;font-size:13px;font-family:inherit;border-radius:6px;border:1px solid #cbd5e1;background:#fff;"></select>
+            <button type="button" id="ga-st-apply-btn" style="padding:6px 14px;font-size:13px;font-family:inherit;border-radius:6px;border:none;background:#1F4D2B;color:#fff;cursor:pointer;font-weight:600;">Kiểm chứng trên bản đồ</button>
           </div>
 
           <div id="ga-st-note" style="padding:9px 11px;border-radius:8px;background:#f8fbf9;border:1px solid #d9e6dd;font-size:12.5px;line-height:1.45;color:#334155;">
@@ -272,7 +281,7 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
             </div>
           </div>
           <div id="ga-result-body">
-            <p class="ga-empty">Bấm lên bản đồ, chọn chấm trọng điểm hoặc chọn mốc kiểm chứng để xem mức nguy cơ.</p>
+            <p class="ga-empty">Bấm lên bản đồ, chọn 5 điểm nóng nhanh hoặc chọn mốc kiểm chứng để xem mức nguy cơ.</p>
           </div>
         </section>
 
@@ -281,33 +290,55 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
           <label class="ga-layer" style="cursor:pointer;">
             <input type="checkbox" id="ga-layer-1" checked>
             <span class="ga-chip" style="background:linear-gradient(90deg,#f59e0b,#dc2626);"></span>
-            Lớp 1: Phân vùng nguy cơ (30m)
+            <span>Lớp 1: Phân vùng nguy cơ</span>
           </label>
           <label class="ga-layer" style="cursor:pointer;">
             <input type="checkbox" id="ga-layer-2" checked>
             <span class="ga-chip" style="background:#8f0d14;"></span>
-            Lớp 2: Lõi &amp; Điểm nóng ưu tiên
+            <span>Lớp 2: Điểm nóng ưu tiên</span>
+          </label>
+          <label class="ga-layer" style="cursor:pointer;">
+            <input type="checkbox" id="ga-layer-3" checked>
+            <span class="ga-tri-chip" aria-hidden="true">
+              <svg viewBox="0 0 24 22" width="16" height="16" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2 L22 20 L2 20 Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+                <rect x="11" y="8" width="2" height="5.5" rx="0.8" fill="#ffffff"/>
+                <circle cx="12" cy="16.2" r="1.15" fill="#ffffff"/>
+              </svg>
+            </span>
+            <span>Lớp 3: Icon tam giác</span>
           </label>
           <div id="ga-overlay-status" style="font-size:12px;color:#475569;margin-top:6px;line-height:1.4;"></div>
         </section>
 
         <section class="ga-panel" id="ga-panel-legend">
           <h3 class="ga-panel-title">Chú giải</h3>
-          <div class="ga-key-title">Nguy cơ trượt lở (30m)</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#ffffff;border:1px dashed #cbd5e1;"></span>&lt; 55% — An toàn (Tàng hình trên bản đồ)</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#f59e0b;"></span>55 – 85% — Cảnh báo (Vàng)</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#dc2626;"></span>85% – Lõi — Nguy cơ cao (Đỏ)</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#8f0d14;"></span>Lõi 2 vùng ưu tiên: Hành lang đường/dân cư ±200 m (≥ 91%*, trần ≤ 7%) &amp; Rừng núi (≥ 92%*)</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#b91c1c;border:2px solid #ffffff;border-radius:50%;box-shadow:0 0 0 1px #991b1b;"></span>Điểm nóng ưu tiên (±200 m, gộp thực 370 m, tối đa 10 điểm/khung)</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#0284c7;"></span>Mặt nước (Hồ/Sông — 0%)</div>
+          <div class="ga-key-title">Mức nguy cơ trượt lở (30m)</div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#16a34a;"></span><span><strong>An toàn</strong> (&lt; 55% — Không tô nền trên bản đồ)</span></div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#eab308;"></span><span><strong>Trung bình</strong> (55% – 85% — Vàng)</span></div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#dc2626;"></span><span><strong>Cao</strong> (≥ 85% — Đỏ)</span></div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#0284c7;"></span><span><strong>Mặt nước</strong> (Hồ/Sông — 0%)</span></div>
+
+          <div class="ga-key-title">Điểm nóng &amp; Cảnh báo</div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#8f0d14;"></span><span><strong>Lớp 2:</strong> Điểm nóng ưu tiên (Hành lang ±200 m ≥ 91% &amp; Rừng núi ≥ 92%)</span></div>
+          <div class="ga-key-row">
+            <span class="ga-tri-chip" aria-hidden="true">
+              <svg viewBox="0 0 24 22" width="16" height="16" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2 L22 20 L2 20 Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+                <rect x="11" y="8" width="2" height="5.5" rx="0.8" fill="#ffffff"/>
+                <circle cx="12" cy="16.2" r="1.15" fill="#ffffff"/>
+              </svg>
+            </span>
+            <span><strong>Lớp 3:</strong> Icon tam giác cảnh báo (bấm để xem giải thích nguyên nhân)</span>
+          </div>
           <div id="ga-meta-thresholds" style="font-size:11.5px;color:#334155;margin-top:5px;"></div>
 
-          <div class="ga-key-title">Vị trí</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#EA4335;"></span>Điểm bạn chọn</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#dc2626;border:1.5px solid #111827;"></span>Cao nhất trong bán kính</div>
-          <div class="ga-key-row"><span class="ga-chip" style="background:#A8C686;border:2px dashed #1F4D2B;"></span>Vùng khảo sát</div>
+          <div class="ga-key-title">Vị trí &amp; Khảo sát</div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#EA4335;"></span><span>Vị trí ghim đã chọn</span></div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#dc2626;border:1.5px solid #111827;"></span><span>Cao nhất trong bán kính</span></div>
+          <div class="ga-key-row"><span class="ga-chip" style="background:#A8C686;border:2px dashed #1F4D2B;"></span><span>Vùng khảo sát (cắt lớp bản đồ theo bán kính)</span></div>
 
-          <p class="ga-legend-note">Cảnh báo nguy cơ trượt lở tự nhiên từ dữ liệu đa vệ tinh, hỗ trợ phòng ngừa sớm — không thay thế quan trắc địa kỹ thuật hiện trường.</p>
+          <p class="ga-legend-note">Cảnh báo nguy cơ trượt lở tự nhiên từ dữ liệu đa vệ tinh và mô hình học máy, hỗ trợ phòng ngừa sớm — không thay thế quan trắc địa kỹ thuật hiện trường.</p>
         </section>
       </aside>
     </div>
@@ -348,13 +379,13 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
 </div>
 <script id="leaflet-js-js" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js?ver=1.9.4"></script>
 <script id="geoalert-data-js" src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-data.js?ver=1792833232"></script>
-<script id="geoalert-map-js" src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-map.js?ver=20261204v95e"></script>
+<script id="geoalert-map-js" src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-map.js?ver=20261205v3"></script>
 <script>
   function zoomToZone(lat, lon, zoom, label) {
     if (typeof window.runGeoAlertZoneSelect === "function") {
       window.runGeoAlertZoneSelect(lat, lon, zoom, label);
     } else if (window.globalGeoAlertMap) {
-      window.globalGeoAlertMap.flyTo([lat, lon], zoom, { duration: 1 });
+      window.globalGeoAlertMap.flyTo([lat, lon], zoom, { duration: 0.7 });
     }
   }
 </script>
