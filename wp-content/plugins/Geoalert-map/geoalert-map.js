@@ -78,10 +78,10 @@ document.addEventListener('DOMContentLoaded', function () {
   var maxRadiusMarker = null;
   var maxRadiusLine = null;
 
-  // 3 lớp bản đồ ĐỘC LẬP — luôn BẬT MẶC ĐỊNH khi mở web
-  var layer1Group = L.layerGroup().addTo(map); // Lớp 1: Phân vùng nguy cơ (30m)
-  var layer2Group = L.layerGroup().addTo(map); // Lớp 2: Điểm nóng ưu tiên (lõi 2 vùng)
-  var layer3Group = L.layerGroup().addTo(map); // Lớp 3: Icon tam giác cảnh báo
+  // Mặc định khi mở web CHỈ bật Lớp 3 (Icon tam giác); Lớp 1 & 2 tắt mặc định
+  var layer1Group = L.layerGroup();            // Lớp 1: Phân vùng nguy cơ (30m)
+  var layer2Group = L.layerGroup();            // Lớp 2: Điểm nóng ưu tiên (lõi 2 vùng)
+  var layer3Group = L.layerGroup().addTo(map); // Lớp 3: Icon tam giác cảnh báo (Mặc định bật)
 
   var layer1Overlay = null;
   var layer2Overlay = null;
@@ -154,17 +154,6 @@ document.addEventListener('DOMContentLoaded', function () {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
-  }
-
-  function haversineM(lat1, lon1, lat2, lon2) {
-    var R = 6371000;
-    var toRad = Math.PI / 180;
-    var dLat = (lat2 - lat1) * toRad;
-    var dLon = (lon2 - lon1) * toRad;
-    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
   function toPctNumber(rawVal) {
@@ -365,7 +354,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // --- CẮT LỚP BẢN ĐỒ THEO VÒNG TRÒN BÁN KÍNH (500m / 1km / 2km / 3km) ---
+  // --- CẮT LỚP 1 & LỚP 2 THEO VÒNG TRÒN BÁN KÍNH (Lớp 3 KHÔNG bị cắt) ---
   function applyRadiusClip() {
     var overlays = [layer1Overlay, layer2Overlay];
     var hasPoint = (state.lat !== null && state.lon !== null && circle !== null);
@@ -407,7 +396,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   map.on('zoomend viewreset moveend', applyRadiusClip);
 
-  // --- LỚP 3: ICON TAM GIÁC ĐỎ NHẤP NHÁY & GIẢI THÍCH SẠT LỞ KHI BẤM VÀO ---
+  // --- LỚP 3: ICON TAM GIÁC ĐỎ TOÀN TỈNH LÂM ĐỒNG (KHÔNG GIỚI HẠN BỞI BÁN KÍNH) ---
   function buildTrianglePopupHtml(pt, dateText, detailData, isLoadingDetail) {
     var lat = Number(pt.lat);
     var lon = Number(pt.lon);
@@ -467,14 +456,13 @@ document.addEventListener('DOMContentLoaded', function () {
     layer3Group.clearLayers();
     if (!Array.isArray(currentLayer3IconsData) || !currentLayer3IconsData.length) { return; }
 
-    var hasRadiusClip = (state.lat !== null && state.lon !== null);
-
     currentLayer3IconsData.forEach(function (pt) {
       var lat = Number(pt.lat);
       var lon = Number(pt.lon);
       if (Number.isNaN(lat) || Number.isNaN(lon)) { return; }
 
-      if (hasRadiusClip && haversineM(state.lat, state.lon, lat, lon) > state.radius) {
+      // Giới hạn theo phạm vi toàn tỉnh Lâm Đồng (không cắt theo bán kính điểm chọn)
+      if (!tinhBounds.contains([lat, lon])) {
         return;
       }
 
@@ -521,13 +509,14 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Công tắc bật/tắt độc lập 3 lớp (đều BẬT mặc định)
+  // Công tắc bật/tắt độc lập 3 lớp (mặc định chỉ bật Lớp 3)
   if (toggleLayer1) {
-    toggleLayer1.checked = true;
+    toggleLayer1.checked = false;
     toggleLayer1.addEventListener('change', function (e) {
       if (e.target.checked) {
         if (!map.hasLayer(layer1Group)) { layer1Group.addTo(map); }
         applyRadiusClip();
+        setTimeout(applyRadiusClip, 0);
       } else {
         if (map.hasLayer(layer1Group)) { map.removeLayer(layer1Group); }
       }
@@ -535,11 +524,12 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   if (toggleLayer2) {
-    toggleLayer2.checked = true;
+    toggleLayer2.checked = false;
     toggleLayer2.addEventListener('change', function (e) {
       if (e.target.checked) {
         if (!map.hasLayer(layer2Group)) { layer2Group.addTo(map); }
         applyRadiusClip();
+        setTimeout(applyRadiusClip, 0);
       } else {
         if (map.hasLayer(layer2Group)) { map.removeLayer(layer2Group); }
       }
@@ -613,7 +603,7 @@ document.addEventListener('DOMContentLoaded', function () {
       currentOverlayBounds = data.bounds ? L.latLngBounds(data.bounds) : null;
       currentLayer3Date = selectedDate;
 
-      // Lớp 1: Phân vùng nguy cơ (30m)
+      // Lớp 1: Phân vùng nguy cơ (30m) — chỉ hiển thị khi người dùng bật công tắc
       if (data.layer_1_zoning_png && currentOverlayBounds) {
         layer1Overlay = L.imageOverlay(data.layer_1_zoning_png, currentOverlayBounds, {
           pane: 'gaLayer1Pane',
@@ -621,11 +611,11 @@ document.addEventListener('DOMContentLoaded', function () {
           interactive: false,
           className: 'pixelated-overlay'
         });
-        layer1Overlay.on('load', applyRadiusClip);
+        layer1Overlay.on('add load', applyRadiusClip);
         layer1Overlay.addTo(layer1Group);
       }
 
-      // Lớp 2: Điểm nóng ưu tiên (lõi 2 vùng)
+      // Lớp 2: Điểm nóng ưu tiên (lõi 2 vùng) — chỉ hiển thị khi người dùng bật công tắc
       if (data.layer_2_core_png && currentOverlayBounds) {
         layer2Overlay = L.imageOverlay(data.layer_2_core_png, currentOverlayBounds, {
           pane: 'gaLayer2Pane',
@@ -633,11 +623,11 @@ document.addEventListener('DOMContentLoaded', function () {
           interactive: false,
           className: 'pixelated-overlay'
         });
-        layer2Overlay.on('load', applyRadiusClip);
+        layer2Overlay.on('add load', applyRadiusClip);
         layer2Overlay.addTo(layer2Group);
       }
 
-      // Lớp 3: Icon tam giác đỏ cảnh báo
+      // Lớp 3: Icon tam giác đỏ cảnh báo toàn tỉnh Lâm Đồng (Mặc định bật)
       currentLayer3IconsData = Array.isArray(data.layer_2_icons) ? data.layer_2_icons : [];
       renderLayer3Icons();
       applyRadiusClip();
@@ -670,7 +660,6 @@ document.addEventListener('DOMContentLoaded', function () {
       fillOpacity: 0.06
     }).addTo(map);
     applyRadiusClip();
-    renderLayer3Icons();
   }
 
   function fitCircle() {
@@ -735,7 +724,6 @@ document.addEventListener('DOMContentLoaded', function () {
       ? toPctNumber(feat.soil_moisture_pct)
       : ((inp.sm_sat !== undefined && inp.sm_sat !== null) ? toPctNumber(inp.sm_sat) : null);
 
-    // Tính mức độ đẩy thanh xanh lá (0–100%) theo chuẩn vật lý khi API chưa gửi sẵn contribution_pct
     var slopeScore = (slopeNum !== null && !Number.isNaN(slopeNum))
       ? Math.min(100, Math.max(0, (slopeNum / 45) * 100))
       : 0;
@@ -1071,7 +1059,6 @@ document.addEventListener('DOMContentLoaded', function () {
     state.label = label || '';
 
     if (marker) { map.removeLayer(marker); }
-    // Ghim đỏ không gắn popup giải thích sạt lở
     marker = L.marker([state.lat, state.lon], { icon: pinIcon }).addTo(map);
 
     drawCircle();
@@ -1136,9 +1123,8 @@ document.addEventListener('DOMContentLoaded', function () {
     state.label = '';
     if (input) { input.value = ''; }
 
-    // Bỏ cắt bán kính để hiển thị lại toàn tỉnh Lâm Đồng
+    // Bỏ cắt bán kính cho Lớp 1 & Lớp 2 để hiển thị lại toàn tỉnh Lâm Đồng
     applyRadiusClip();
-    renderLayer3Icons();
     emptyMessage('Bấm lên bản đồ, chọn 5 điểm nóng nhanh hoặc chọn mốc kiểm chứng để xem mức nguy cơ.');
   }
 
@@ -1318,6 +1304,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Tự động tải đầy đủ 3 lớp mặc định cho ngày hôm nay ngay khi mở web
+  // Tự động tải dữ liệu ngày hôm nay (mặc định chỉ hiển thị Lớp 3: Icon tam giác)
   loadMapByDate(state.date);
 });
