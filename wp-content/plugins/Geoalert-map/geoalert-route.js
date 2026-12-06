@@ -3,6 +3,9 @@ document.addEventListener('DOMContentLoaded', function () {
   if (!mapEl || typeof L === 'undefined') { return; }
 
   var API_BASE = 'https://geoalert-api.onrender.com';
+  var STATIC_DATA_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? '../data'
+    : 'https://benkz15.github.io/GEOALERT/data';
   var OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
   var DANGER_THRESHOLD = 85; // Ngưỡng Nguy cơ cao / Lõi ưu tiên theo chuẩn V9.5e (>= 85%)
   var ROUTE_CORRIDOR_TOLERANCE_M = 75; // Lấy icon điểm nóng nằm trong phạm vi +-75m kể từ tim tuyến đường
@@ -257,6 +260,66 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  // --- BỘ NHỚ ĐỆM TĨNH TỪ GITHUB PAGES (Dùng chung daily-cache.json & v92-static.json) ---
+  var v92StaticCache = null;
+  var dailyStaticCache = null;
+  var staticTileCentersByDate = {};
+
+  function fetchStaticJsonWithTimeout(url, timeoutMs) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = setTimeout(function () {
+        if (!done) {
+          done = true;
+          if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+          resolve(null);
+        }
+      }, timeoutMs || 4000);
+
+      var opts = ctrl ? { signal: ctrl.signal, cache: 'no-cache' } : { cache: 'no-cache' };
+      fetch(url, opts)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (json) {
+          if (!done) {
+            done = true;
+            clearTimeout(timer);
+            resolve(json);
+          }
+        })
+        .catch(function () {
+          if (!done) {
+            done = true;
+            clearTimeout(timer);
+            resolve(null);
+          }
+        });
+    });
+  }
+
+  function registerStaticTilesMap(tilesMap) {
+    if (!tilesMap || typeof tilesMap !== 'object') { return; }
+    Object.keys(tilesMap).forEach(function (tKey) {
+      var pack = tilesMap[tKey];
+      var icons = Array.isArray(pack) ? pack : (pack && Array.isArray(pack.icons) ? pack.icons : null);
+      if (icons) {
+        if (!corridorTileCache[tKey]) {
+          corridorTileCache[tKey] = icons;
+        }
+        var parts = tKey.split('_');
+        if (parts.length === 3) {
+          var dStr = parts[0];
+          var latNum = Number(parts[1]);
+          var lonNum = Number(parts[2]);
+          if (!Number.isNaN(latNum) && !Number.isNaN(lonNum)) {
+            if (!staticTileCentersByDate[dStr]) { staticTileCentersByDate[dStr] = []; }
+            staticTileCentersByDate[dStr].push({ lat: latNum, lon: lonNum, tileKey: tKey });
+          }
+        }
+      }
+    });
+  }
+
   var dateInput = document.getElementById('gar-date-input');
   var liveBadgeEl = leftStack ? leftStack.querySelector('.gar-live-pill, .gar-live-badge, [data-gar-live-badge]') : null;
 
@@ -330,6 +393,21 @@ document.addEventListener('DOMContentLoaded', function () {
   var predictPointCache = {};
   var provinceHotspotsCache = {};
   var corridorTileCache = {};
+
+  // Tải nền ngay khi mở trang để sẵn sàng trước khi người dùng bấm tìm đường
+  var staticDataReadyPromise = Promise.all([
+    fetchStaticJsonWithTimeout(STATIC_DATA_BASE + '/v92-static.json', 4000),
+    fetchStaticJsonWithTimeout(STATIC_DATA_BASE + '/daily-cache.json?t=' + Math.floor(Date.now() / (15 * 60 * 1000)), 4000)
+  ]).then(function (arr) {
+    v92StaticCache = (arr[0] && typeof arr[0] === 'object') ? arr[0] : null;
+    dailyStaticCache = (arr[1] && typeof arr[1] === 'object') ? arr[1] : null;
+    if (v92StaticCache && v92StaticCache.hotspots) {
+      registerStaticTilesMap(v92StaticCache.hotspots);
+    }
+    if (dailyStaticCache && dailyStaticCache.tiles) {
+      registerStaticTilesMap(dailyStaticCache.tiles);
+    }
+  }).catch(function () {});
 
   if (dateInput) {
     dateInput.max = maxAllowedDateStr;
@@ -911,6 +989,15 @@ document.addEventListener('DOMContentLoaded', function () {
     if (predictPointCache[cacheKey]) {
       return predictPointCache[cacheKey];
     }
+    // Kiểm tra bộ nhớ đệm tĩnh (v92-static.json & daily-cache.json)
+    if (v92StaticCache && v92StaticCache.points && v92StaticCache.points[cacheKey]) {
+      predictPointCache[cacheKey] = v92StaticCache.points[cacheKey];
+      return predictPointCache[cacheKey];
+    }
+    if (dailyStaticCache && dailyStaticCache.points && dailyStaticCache.points[cacheKey]) {
+      predictPointCache[cacheKey] = dailyStaticCache.points[cacheKey];
+      return predictPointCache[cacheKey];
+    }
     var stored = storageGet('pt_' + cacheKey);
     if (stored) {
       predictPointCache[cacheKey] = stored;
@@ -946,6 +1033,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // Dự báo theo lô POST /api/predict-batch (giảm 12 request xuống còn 1 request khi Backend hỗ trợ)
   async function predictPointsBatch(pointsList, dateStr, onProgress, token) {
+    await staticDataReadyPromise;
+
     var results = new Array(pointsList.length);
     var uncached = [];
     var completed = 0;
@@ -1110,7 +1199,6 @@ document.addEventListener('DOMContentLoaded', function () {
           needsDetail: true
         };
 
-        // Nếu đã có sẵn trong cache localStorage từ trước thì nạp ngay (0 ms)
         var cachedPt = getCachedPredictPoint(pLat, pLon, dateStr);
         if (cachedPt) {
           enrichHazardFromPointData(item, cachedPt);
@@ -1122,10 +1210,35 @@ document.addEventListener('DOMContentLoaded', function () {
     return matched;
   }
 
+  function findNearbyStaticTile(lat, lon, dateStr) {
+    var list = staticTileCentersByDate[dateStr];
+    if (!Array.isArray(list) || !list.length) { return null; }
+    for (var i = 0; i < list.length; i++) {
+      if (haversineM(lat, lon, list[i].lat, list[i].lon) <= 2200) {
+        return corridorTileCache[list[i].tileKey] || null;
+      }
+    }
+    return null;
+  }
+
   async function fetchCorridorHotspotIcons(coords, dateStr, token) {
     if (!Array.isArray(coords) || !coords.length) { return []; }
+    await staticDataReadyPromise;
+    if (token !== undefined && token !== routeSearchToken) { return []; }
 
-    // 1. Ưu tiên gọi /api/province-hotspots?date=... (dùng chung cache localStorage với Bản đồ nguy cơ)
+    // 1. Ưu tiên đọc daily-cache.json nếu trùng ngày đang quét
+    if (dailyStaticCache && dailyStaticCache.date === dateStr) {
+      if (dailyStaticCache.province_hotspots && Array.isArray(dailyStaticCache.province_hotspots.icons)) {
+        provinceHotspotsSupported = true;
+        provinceHotspotsCache[dateStr] = dailyStaticCache.province_hotspots.icons;
+        return filterIconsOnCorridor(dailyStaticCache.province_hotspots.icons, coords, dateStr);
+      }
+      if (dailyStaticCache.mode === 'strategic_zones') {
+        provinceHotspotsSupported = false;
+      }
+    }
+
+    // 2. Thử gọi /api/province-hotspots?date=... (dùng chung cache localStorage với Bản đồ nguy cơ)
     if (provinceHotspotsSupported !== false) {
       var cachedProv = provinceHotspotsCache[dateStr] || storageGet('prov_' + dateStr);
       if (cachedProv) {
@@ -1161,7 +1274,7 @@ document.addEventListener('DOMContentLoaded', function () {
       } catch (e) {}
     }
 
-    // 2. Nhánh dự phòng: Quét đa đoạn bán kính 5 km dọc toàn bộ tuyến đường (truyền include_rasters=false)
+    // 3. Nhánh dự phòng: Quét đa đoạn dọc toàn bộ tuyến đường (tận dụng trước các ô trong daily-cache.json & localStorage)
     var centers = buildScanCentersAlongRoute(coords, 7500);
     if (!centers.length) { return []; }
 
@@ -1177,10 +1290,17 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
+    // Nạp sẵn tất cả icon chiến lược đã có trong daily-cache.json của ngày hôm nay
+    if (dailyStaticCache && dailyStaticCache.date === dateStr && Array.isArray(dailyStaticCache.merged_icons)) {
+      collectIcons(dailyStaticCache.merged_icons);
+    }
+
     var uncachedCenters = [];
     centers.forEach(function (c) {
       var tileKey = dateStr + '_' + c[0].toFixed(2) + '_' + c[1].toFixed(2);
-      var cachedTile = corridorTileCache[tileKey] || storageGet('tile_' + tileKey);
+      var cachedTile = corridorTileCache[tileKey]
+        || findNearbyStaticTile(c[0], c[1], dateStr)
+        || storageGet('tile_' + tileKey);
       if (Array.isArray(cachedTile)) {
         corridorTileCache[tileKey] = cachedTile;
         collectIcons(cachedTile);
