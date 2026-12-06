@@ -1,0 +1,52 @@
+name: GEOALERT Daily Precompute Cache
+
+on:
+  schedule:
+    # Tự động chạy lúc 05:30 sáng và 17:30 chiều giờ Việt Nam (UTC+7)
+    - cron: '30 22 * * *'
+    - cron: '30 10 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Chế độ cập nhật (all = 16 mốc V9.2 + hôm nay, daily = chỉ hôm nay, v92 = chỉ 16 mốc V9.2)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - daily
+          - v92
+
+permissions:
+  contents: write
+
+jobs:
+  precompute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run precompute script
+        run: |
+          MODE="${{ github.event.inputs.mode || 'daily' }}"
+          echo "Chạy chế độ: $MODE"
+          node scripts/precompute-cache.mjs --mode="$MODE"
+
+      - name: Commit and push updated cache files
+        run: |
+          git config user.name "geoalert-bot"
+          git config user.email "geoalert-bot@users.noreply.github.com"
+          git add data/
+          if git diff --staged --quiet; then
+            echo "Không có thay đổi dữ liệu mới."
+          else
+            git commit -m "chore: tu dong cap nhat du lieu cache tinh GEOALERT"
+            git push
+          fi
