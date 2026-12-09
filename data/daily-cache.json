@@ -1,7 +1,7 @@
 {
   "version": "daily-cache-2",
   "date": "2026-12-09",
-  "generated_at": "2026-12-08T22:03:01.806Z",
+  "generated_at": "2026-12-09T06:58:17.017Z",
   "mode": "province",
   "province_hotspots": {
     "icons": [],
@@ -10,7 +10,7 @@
       "zone2_eff_pct": 92,
       "mode": "fixed_92"
     },
-    "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 8.0 mm, 15 ngày 132.0 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
+    "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 8.9 mm, 15 ngày 132.8 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
     "source_mode": "forecast"
   },
   "merged_icons": [],
@@ -19,7 +19,7 @@
     "zone2_eff_pct": 92,
     "mode": "fixed_92"
   },
-  "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 8.0 mm, 15 ngày 132.0 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
+  "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 8.9 mm, 15 ngày 132.8 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
   "source_mode": "forecast",
   "tiles": {},
   "points": {
@@ -28,10 +28,10 @@
       "date": "2026-12-09",
       "lat": 11.939272,
       "lon": 108.461561,
-      "prob": 0.1376,
-      "std": 0.0667,
-      "prob_pct": 13.8,
-      "std_pct": 6.7,
+      "prob": 0.1766,
+      "std": 0.0341,
+      "prob_pct": 17.7,
+      "std_pct": 3.4,
       "in_corridor": true,
       "visible": false,
       "is_priority_hotspot": false,
@@ -47,9 +47,9 @@
       "data_status": "ok",
       "inputs": {
         "slope_eff_deg": 28.2,
-        "rain_1d_mm": 0.6,
-        "rain_3d_mm": 3.9,
-        "rain_15d_mm": 85.9,
+        "rain_1d_mm": 1,
+        "rain_3d_mm": 4.3,
+        "rain_15d_mm": 86.3,
         "sm_sat": 0.77
       }
     },
@@ -58,10 +58,10 @@
       "date": "2026-12-09",
       "lat": 11.89695,
       "lon": 108.451639,
-      "prob": 0.0652,
-      "std": 0.0316,
-      "prob_pct": 6.5,
-      "std_pct": 3.2,
+      "prob": 0.1193,
+      "std": 0.0759,
+      "prob_pct": 11.9,
+      "std_pct": 7.6,
       "in_corridor": false,
       "visible": false,
       "is_priority_hotspot": false,
@@ -77,10 +77,10 @@
       "data_status": "ok",
       "inputs": {
         "slope_eff_deg": 30.2,
-        "rain_1d_mm": 0.6,
-        "rain_3d_mm": 3.5,
-        "rain_15d_mm": 80.4,
-        "sm_sat": 0.76
+        "rain_1d_mm": 1,
+        "rain_3d_mm": 3.9,
+        "rain_15d_mm": 80.8,
+        "sm_sat": 0.77
       }
     },
     "11.9046_108.4632_2026-12-09": {
@@ -88,40 +88,10 @@
       "date": "2026-12-09",
       "lat": 11.904572,
       "lon": 108.463161,
-      "prob": 0.0677,
-      "std": 0.0351,
-      "prob_pct": 6.8,
-      "std_pct": 3.5,
-      "in_corridor": false,
-      "visible": false,
-      "is_priority_hotspot": false,
-      "tier": {
-        "code": "SAFE",
-        "label": "An toan (An)",
-        "visible": false,
-        "is_priority_hotspot": false,
-        "color": "transparent"
-      },
-      "source_mode": "forecast",
-      "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
-      "data_status": "ok",
-      "inputs": {
-        "slope_eff_deg": 36.9,
-        "rain_1d_mm": 0.5,
-        "rain_3d_mm": 3.6,
-        "rain_15d_mm": 82.3,
-        "sm_sat": 0.77
-      }
-    },
-    "12.2222_108.7727_2026-12-09": {
-      "status": "ok",
-      "date": "2026-12-09",
-      "lat": 12.222164,
-      "lon": 108.772731,
-      "prob": 0.4628,
-      "std": 0.0542,
-      "prob_pct": 46.3,
-      "std_pct": 5.4,
+      "prob": 0.1831,
+      "std": 0.0721,
+      "prob_pct": 18.3,
+      "std_pct": 7.2,
       "in_corridor": true,
       "visible": false,
       "is_priority_hotspot": false,
@@ -136,10 +106,40 @@
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "data_status": "ok",
       "inputs": {
+        "slope_eff_deg": 36.9,
+        "rain_1d_mm": 0.9,
+        "rain_3d_mm": 4,
+        "rain_15d_mm": 82.7,
+        "sm_sat": 0.77
+      }
+    },
+    "12.2222_108.7727_2026-12-09": {
+      "status": "ok",
+      "date": "2026-12-09",
+      "lat": 12.222164,
+      "lon": 108.772731,
+      "prob": 0.4764,
+      "std": 0.0538,
+      "prob_pct": 47.6,
+      "std_pct": 5.4,
+      "in_corridor": false,
+      "visible": false,
+      "is_priority_hotspot": false,
+      "tier": {
+        "code": "SAFE",
+        "label": "An toan (An)",
+        "visible": false,
+        "is_priority_hotspot": false,
+        "color": "transparent"
+      },
+      "source_mode": "forecast",
+      "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
+      "data_status": "ok",
+      "inputs": {
         "slope_eff_deg": 38.7,
-        "rain_1d_mm": 0.2,
-        "rain_3d_mm": 8,
-        "rain_15d_mm": 132,
+        "rain_1d_mm": 1,
+        "rain_3d_mm": 8.8,
+        "rain_15d_mm": 132.8,
         "sm_sat": 0.84
       }
     },
@@ -148,10 +148,10 @@
       "date": "2026-12-09",
       "lat": 11.455406,
       "lon": 107.7171,
-      "prob": 0.2006,
-      "std": 0.0456,
-      "prob_pct": 20.1,
-      "std_pct": 4.6,
+      "prob": 0.3077,
+      "std": 0.0321,
+      "prob_pct": 30.8,
+      "std_pct": 3.2,
       "in_corridor": true,
       "visible": false,
       "is_priority_hotspot": false,
@@ -167,10 +167,10 @@
       "data_status": "ok",
       "inputs": {
         "slope_eff_deg": 28.4,
-        "rain_1d_mm": 1.6,
-        "rain_3d_mm": 5.1,
-        "rain_15d_mm": 48.8,
-        "sm_sat": 0.72
+        "rain_1d_mm": 3.2,
+        "rain_3d_mm": 6.7,
+        "rain_15d_mm": 50.4,
+        "sm_sat": 0.73
       }
     }
   }
