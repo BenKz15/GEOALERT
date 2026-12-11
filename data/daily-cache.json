@@ -1,7 +1,7 @@
 {
   "version": "daily-cache-2",
   "date": "2026-12-11",
-  "generated_at": "2026-12-11T03:46:14.062Z",
+  "generated_at": "2026-12-11T11:44:12.248Z",
   "mode": "province",
   "province_hotspots": {
     "icons": [],
@@ -10,7 +10,7 @@
       "zone2_eff_pct": 92,
       "mode": "fixed_92"
     },
-    "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 8.1 mm, 15 ngày 132.4 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
+    "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 7.3 mm, 15 ngày 132.7 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
     "source_mode": "forecast"
   },
   "merged_icons": [],
@@ -19,7 +19,7 @@
     "zone2_eff_pct": 92,
     "mode": "fixed_92"
   },
-  "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 8.1 mm, 15 ngày 132.4 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
+  "weather_summary": "Mưa tích lũy cao tại một số khu vực đồi núi (mưa 3 ngày tối đa 7.3 mm, 15 ngày 132.7 mm; phát hiện 0 điểm nóng ưu tiên toàn tỉnh).",
   "source_mode": "forecast",
   "tiles": {},
   "points": {
@@ -28,8 +28,8 @@
       "date": "2026-12-11",
       "lat": 11.939272,
       "lon": 108.461561,
-      "prob": 0.0412,
-      "std": 0.0082,
+      "prob": 0.0414,
+      "std": 0.0084,
       "prob_pct": 4.1,
       "std_pct": 0.8,
       "in_corridor": false,
@@ -58,10 +58,10 @@
       "date": "2026-12-11",
       "lat": 11.89695,
       "lon": 108.451639,
-      "prob": 0.0474,
-      "std": 0.0104,
-      "prob_pct": 4.7,
-      "std_pct": 1,
+      "prob": 0.0483,
+      "std": 0.0108,
+      "prob_pct": 4.8,
+      "std_pct": 1.1,
       "in_corridor": true,
       "visible": false,
       "is_priority_hotspot": false,
@@ -77,9 +77,9 @@
       "data_status": "ok",
       "inputs": {
         "slope_eff_deg": 30.2,
-        "rain_1d_mm": 0.9,
-        "rain_3d_mm": 2.1,
-        "rain_15d_mm": 80.9,
+        "rain_1d_mm": 1,
+        "rain_3d_mm": 2.2,
+        "rain_15d_mm": 81,
         "sm_sat": 0.75
       }
     },
@@ -88,8 +88,8 @@
       "date": "2026-12-11",
       "lat": 11.904572,
       "lon": 108.463161,
-      "prob": 0.0485,
-      "std": 0.0118,
+      "prob": 0.0489,
+      "std": 0.0119,
       "prob_pct": 4.9,
       "std_pct": 1.2,
       "in_corridor": false,
@@ -118,10 +118,10 @@
       "date": "2026-12-11",
       "lat": 12.222164,
       "lon": 108.772731,
-      "prob": 0.0809,
-      "std": 0.0288,
-      "prob_pct": 8.1,
-      "std_pct": 2.9,
+      "prob": 0.0834,
+      "std": 0.0307,
+      "prob_pct": 8.3,
+      "std_pct": 3.1,
       "in_corridor": true,
       "visible": false,
       "is_priority_hotspot": false,
@@ -137,9 +137,9 @@
       "data_status": "ok",
       "inputs": {
         "slope_eff_deg": 38.7,
-        "rain_1d_mm": 0.4,
-        "rain_3d_mm": 2,
-        "rain_15d_mm": 132.4,
+        "rain_1d_mm": 0.7,
+        "rain_3d_mm": 2.3,
+        "rain_15d_mm": 132.7,
         "sm_sat": 0.82
       }
     },
@@ -148,11 +148,11 @@
       "date": "2026-12-11",
       "lat": 11.455406,
       "lon": 107.7171,
-      "prob": 0.2549,
-      "std": 0.0322,
-      "prob_pct": 25.5,
-      "std_pct": 3.2,
-      "in_corridor": true,
+      "prob": 0.2432,
+      "std": 0.0381,
+      "prob_pct": 24.3,
+      "std_pct": 3.8,
+      "in_corridor": false,
       "visible": false,
       "is_priority_hotspot": false,
       "tier": {
@@ -167,9 +167,9 @@
       "data_status": "ok",
       "inputs": {
         "slope_eff_deg": 28.4,
-        "rain_1d_mm": 1.6,
-        "rain_3d_mm": 5.8,
-        "rain_15d_mm": 51.5,
+        "rain_1d_mm": 1.2,
+        "rain_3d_mm": 5.4,
+        "rain_15d_mm": 51.1,
         "sm_sat": 0.71
       }
     }
