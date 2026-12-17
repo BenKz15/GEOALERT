@@ -3,11 +3,14 @@ document.addEventListener('DOMContentLoaded', function () {
   if (!mapEl || typeof L === 'undefined') { return; }
 
   var API_BASE = 'https://geoalert-api.onrender.com';
-  var OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
+  var OSRM_SERVERS = [
+    'https://router.project-osrm.org/route/v1/driving',
+    'https://routing.openstreetmap.de/routed-car/route/v1/driving'
+  ];
   var DANGER_THRESHOLD = 85; // Ngưỡng Cảnh báo Đỏ theo chuẩn V9.5e (>= 85%)
   var HAZARD_SEGMENT_RADIUS_M = 400; // Tô màu đoạn đường lân cận điểm cảnh báo trên tuyến
 
-  // D1: Khung ranh giới tỉnh Lâm Đồng mới (mặc định 10.50-12.85°N, 107.10-109.10°E, đọc động từ /api/health)
+  // Khung ranh giới tỉnh Lâm Đồng mới (mặc định 10.50-12.85°N, 107.10-109.10°E, cập nhật động từ /api/health)
   var coverageBbox = {
     min_lat: 10.50,
     max_lat: 12.85,
@@ -58,7 +61,7 @@ document.addEventListener('DOMContentLoaded', function () {
   L.control.scale({ metric: true, imperial: false, position: 'bottomright' }).addTo(map);
   L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 
-  // --- Font chữ pill + Animation tam giác Đỏ/Vàng + Hover tuyến + Nút Google Maps ---
+  // --- CSS bổ trợ cho Pill, Icon Đỏ/Vàng, Hover tuyến và nút Google Maps ---
   if (!document.getElementById('geoalert-route-pill-fix-styles')) {
     var pillStyle = document.createElement('style');
     pillStyle.id = 'geoalert-route-pill-fix-styles';
@@ -115,6 +118,10 @@ document.addEventListener('DOMContentLoaded', function () {
       '  color: #475569;',
       '  white-space: nowrap;',
       '}',
+      '.gar-badge.is-yellow { background: #eab308; color: #1c1917; }',
+      '.gar-rec-box.is-yellow { border-left-color: #eab308; background: #fefce8; color: #713f12; }',
+      '.gar-hazard-tab.is-yellow { border-color: #fde047; background: #fefce8; color: #854d0e; }',
+      '.gar-hazard-tab.is-yellow.is-active { background: #ca8a04; border-color: #ca8a04; color: #ffffff; }',
       '@keyframes garRedBlink {',
       '  0% { transform: scale(0.85); opacity: 0.95; }',
       '  70% { transform: scale(1.65); opacity: 0; }',
@@ -231,7 +238,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return d.toISOString().slice(0, 10);
   }
 
-  // --- B1 & V9.5e v5: NÂNG KHÓA localStorage (v3) & TỰ ĐỘNG DỌN CACHE THEO cache_version BACKEND ---
+  // --- ĐỒNG BỘ CACHE_VERSION & TỰ ĐỘNG DỌN SẠCH CACHE CŨ TRONG localStorage ---
   var STORAGE_PREFIX = 'ga_v95_v3_';
   var CACHE_VERSION_KEY = 'ga_backend_cache_version';
 
@@ -330,7 +337,19 @@ document.addEventListener('DOMContentLoaded', function () {
   var routeVisualRefs = [];
   var suggestTimer = null;
   var routeSearchToken = 0;
+  var activeSearchAbortCtrl = null;
   var scanRouteSessionCache = {};
+
+  function resetActiveAbortController() {
+    if (activeSearchAbortCtrl) {
+      try { activeSearchAbortCtrl.abort(); } catch (e) {}
+      activeSearchAbortCtrl = null;
+    }
+    if (typeof AbortController !== 'undefined') {
+      activeSearchAbortCtrl = new AbortController();
+    }
+    return activeSearchAbortCtrl ? activeSearchAbortCtrl.signal : null;
+  }
 
   // Đọc động coverage_bbox & tự động dọn cache cũ theo cache_version từ GET /api/health
   function syncHealthMetadata() {
@@ -421,10 +440,10 @@ document.addEventListener('DOMContentLoaded', function () {
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(1 - a, 0)));
   }
 
-  function fastFlatDistM(lat1, lon1, lat2, lon2, cosLat) {
+  function flatDistSqM(lat1, lon1, lat2, lon2, cosLat) {
     var dy = (lat2 - lat1) * 111320;
     var dx = (lon2 - lon1) * 111320 * cosLat;
-    return Math.hypot(dx, dy);
+    return dx * dx + dy * dy;
   }
 
   function bearingDeg(lat1, lon1, lat2, lon2) {
@@ -443,39 +462,40 @@ document.addEventListener('DOMContentLoaded', function () {
     return diff > 180 ? (360 - diff) : diff;
   }
 
-  function distancePointToSegmentM(pLat, pLon, lat1, lon1, lat2, lon2) {
-    var meanLatRad = ((lat1 + lat2 + pLat) / 3) * (Math.PI / 180);
-    var metersPerDegLat = 111320;
-    var metersPerDegLon = 111320 * Math.cos(meanLatRad);
-
-    var bx = (lon2 - lon1) * metersPerDegLon;
-    var by = (lat2 - lat1) * metersPerDegLat;
-    var px = (pLon - lon1) * metersPerDegLon;
-    var py = (pLat - lat1) * metersPerDegLat;
-
-    var lenSq = bx * bx + by * by;
-    if (lenSq === 0) {
-      return Math.hypot(px, py);
-    }
-    var t = (px * bx + py * by) / lenSq;
-    if (t < 0) { t = 0; }
-    else if (t > 1) { t = 1; }
-    var projX = t * bx;
-    var projY = t * by;
-    return Math.hypot(px - projX, py - projY);
-  }
-
   function distancePointToPolylineM(lat, lon, coords) {
     if (!Array.isArray(coords) || !coords.length) { return Infinity; }
     if (coords.length === 1) {
       return haversineM(lat, lon, coords[0][0], coords[0][1]);
     }
-    var minDist = Infinity;
+    var mPerLat = 111320;
+    var mPerLon = 111320 * Math.max(Math.cos(lat * Math.PI / 180), 0.2);
+    var px = lon * mPerLon;
+    var py = lat * mPerLat;
+    var minDistSq = Infinity;
+
     for (var i = 0; i < coords.length - 1; i++) {
-      var d = distancePointToSegmentM(lat, lon, coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]);
-      if (d < minDist) { minDist = d; }
+      var ax = coords[i][1] * mPerLon;
+      var ay = coords[i][0] * mPerLat;
+      var bx = coords[i + 1][1] * mPerLon;
+      var by = coords[i + 1][0] * mPerLat;
+      var abx = bx - ax;
+      var aby = by - ay;
+      var lenSq = abx * abx + aby * aby;
+      var dx, dy;
+      if (lenSq <= 1e-6) {
+        dx = px - ax;
+        dy = py - ay;
+      } else {
+        var t = ((px - ax) * abx + (py - ay) * aby) / lenSq;
+        if (t < 0) { t = 0; }
+        else if (t > 1) { t = 1; }
+        dx = px - (ax + t * abx);
+        dy = py - (ay + t * aby);
+      }
+      var dSq = dx * dx + dy * dy;
+      if (dSq < minDistSq) { minDistSq = dSq; }
     }
-    return minDist;
+    return Math.sqrt(minDistSq);
   }
 
   function resamplePolylineUniform(coords, stepM) {
@@ -525,7 +545,10 @@ document.addEventListener('DOMContentLoaded', function () {
         last = coords[i];
       }
     }
-    filtered.push(coords[coords.length - 1]);
+    var endPt = coords[coords.length - 1];
+    if (filtered.length < 2 || haversineM(last[0], last[1], endPt[0], endPt[1]) > 1) {
+      filtered.push(endPt);
+    }
 
     if (filtered.length > limit) {
       var reduced = [];
@@ -593,7 +616,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return { ok: false, reason: 'quá nhiều đoạn đường nhánh hẹp/đường đất', slowRoadRatio: slowRoadRatio };
     }
 
-    var stepM = distM > 60000 ? 40 : 30;
+    var stepM = distM > 100000 ? 50 : (distM > 60000 ? 40 : 30);
     var pts = resamplePolylineUniform(coords, stepM);
     var n = pts.length;
     if (n < 6) {
@@ -619,9 +642,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (angleDiffDeg(inBrng, outBrng) >= 135) {
           return { ok: false, reason: 'quay đầu tại điểm trung gian', slowRoadRatio: slowRoadRatio };
         }
-        var dBack1 = fastFlatDistM(pts[splitIdx - 1].lat, pts[splitIdx - 1].lon, pts[splitIdx + 1].lat, pts[splitIdx + 1].lon, cosLat);
-        var dBack2 = fastFlatDistM(pts[splitIdx - 2].lat, pts[splitIdx - 2].lon, pts[splitIdx + 2].lat, pts[splitIdx + 2].lon, cosLat);
-        if (dBack1 <= 24 && dBack2 <= 28) {
+        if (
+          flatDistSqM(pts[splitIdx - 1].lat, pts[splitIdx - 1].lon, pts[splitIdx + 1].lat, pts[splitIdx + 1].lon, cosLat) <= 576 &&
+          flatDistSqM(pts[splitIdx - 2].lat, pts[splitIdx - 2].lon, pts[splitIdx + 2].lat, pts[splitIdx + 2].lon, cosLat) <= 784
+        ) {
           return { ok: false, reason: 'rẽ vào nhánh cụt tại điểm trung gian', slowRoadRatio: slowRoadRatio };
         }
       }
@@ -630,20 +654,20 @@ document.addEventListener('DOMContentLoaded', function () {
     var maxWindowPts = Math.min(n - 1, Math.ceil(4500 / stepM));
     for (var i = 0; i < n - 4; i++) {
       var pi = pts[i];
-      for (var j = i + 3; j <= Math.min(n - 1, i + maxWindowPts); j++) {
+      var jEnd = Math.min(n - 1, i + maxWindowPts);
+      for (var j = i + 3; j <= jEnd; j++) {
         var pj = pts[j];
-        var dIJ = fastFlatDistM(pi.lat, pi.lon, pj.lat, pj.lon, cosLat);
+        var dSq = flatDistSqM(pi.lat, pi.lon, pj.lat, pj.lon, cosLat);
 
-        if (dIJ <= 22) {
-          var dInner1 = fastFlatDistM(pts[i + 1].lat, pts[i + 1].lon, pts[j - 1].lat, pts[j - 1].lon, cosLat);
-          if (dInner1 <= 24) {
-            if (j - i <= 5 || fastFlatDistM(pts[i + 2].lat, pts[i + 2].lon, pts[j - 2].lat, pts[j - 2].lon, cosLat) <= 28) {
+        if (dSq <= 484) { // 22^2
+          if (flatDistSqM(pts[i + 1].lat, pts[i + 1].lon, pts[j - 1].lat, pts[j - 1].lon, cosLat) <= 576) { // 24^2
+            if (j - i <= 5 || flatDistSqM(pts[i + 2].lat, pts[i + 2].lon, pts[j - 2].lat, pts[j - 2].lon, cosLat) <= 784) { // 28^2
               return { ok: false, reason: 'rẽ vào đường nhánh cụt rồi quay ra', slowRoadRatio: slowRoadRatio };
             }
           }
         }
 
-        if (viaSplitDist !== null && dIJ <= 35 && pi.cumDist < viaSplitDist && pj.cumDist > viaSplitDist) {
+        if (viaSplitDist !== null && dSq <= 1225 && pi.cumDist < viaSplitDist && pj.cumDist > viaSplitDist) { // 35^2
           return { ok: false, reason: 'rẽ vòng vào nhánh phụ quanh điểm trung gian', slowRoadRatio: slowRoadRatio };
         }
       }
@@ -652,7 +676,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return { ok: true, reason: 'ok', slowRoadRatio: slowRoadRatio };
   }
 
-  // --- Tô màu đoạn đường đi qua khu vực cảnh báo Vàng & Đỏ ---
+  // --- Tô màu đoạn đường đi qua khu vực cảnh báo Vàng & Đỏ (tối ưu cho tuyến dài) ---
   function renderColoredHazardSegments(route) {
     hazardSegmentLayerGroup.clearLayers();
     var coords = (route && Array.isArray(route.coords)) ? route.coords : [];
@@ -660,15 +684,25 @@ document.addEventListener('DOMContentLoaded', function () {
     var yellowAlerts = (route && Array.isArray(route.yellowWarnings)) ? route.yellowWarnings : [];
     if (coords.length < 2 || (!redAlerts.length && !yellowAlerts.length)) { return; }
 
+    var degPad = (HAZARD_SEGMENT_RADIUS_M / 111320) + 0.001;
+
     function drawForList(items, colorHex, weightPx) {
       if (!items.length) { return; }
       var activeSeg = [];
       for (var i = 0; i < coords.length - 1; i++) {
-        var midLat = (coords[i][0] + coords[i + 1][0]) / 2;
-        var midLon = (coords[i][1] + coords[i + 1][1]) / 2;
-        var near = items.some(function (h) {
-          return haversineM(midLat, midLon, h.snapLat, h.snapLon) <= HAZARD_SEGMENT_RADIUS_M;
-        });
+        var midLat = (coords[i][0] + coords[i + 1][0]) * 0.5;
+        var midLon = (coords[i][1] + coords[i + 1][1]) * 0.5;
+        var near = false;
+        for (var hIdx = 0; hIdx < items.length; hIdx++) {
+          var h = items[hIdx];
+          if (Math.abs(midLat - h.snapLat) > degPad || Math.abs(midLon - h.snapLon) > degPad) {
+            continue;
+          }
+          if (haversineM(midLat, midLon, h.snapLat, h.snapLon) <= HAZARD_SEGMENT_RADIUS_M) {
+            near = true;
+            break;
+          }
+        }
 
         if (near) {
           if (!activeSeg.length) { activeSeg.push(coords[i]); }
@@ -697,7 +731,6 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    // Vẽ đoạn Vàng trước, đoạn Đỏ nổi lên trên
     drawForList(yellowAlerts, '#eab308', 6.5);
     drawForList(redAlerts, '#ef4444', 7.5);
   }
@@ -829,18 +862,46 @@ document.addEventListener('DOMContentLoaded', function () {
     ].join('');
   }
 
+  function applyHemisphere(val, dir, isLat, isVietnamese) {
+    var num = Math.abs(val);
+    if (!dir) { return val; }
+    var d = dir.toUpperCase();
+    if (isLat) {
+      return (d === 'S' || (d === 'N' && isVietnamese)) ? -num : num;
+    }
+    return (d === 'W' || d === 'T') ? -num : num;
+  }
+
   function parseCoordinates(raw) {
     var text = (raw || '').trim();
-    var ddRegex = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]+\s*([+-]?\d+(?:\.\d+)?)$/;
+
+    var dmsRegex = /^(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″”]|'')?\s*([BbNnSs])\s*[,;\s]+\s*(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″”]|'')?\s*([ĐđEeWwTt])$/;
+    var dmsMatch = text.match(dmsRegex);
+    if (dmsMatch) {
+      var isViDms = /[BbĐđTt]/.test(dmsMatch[4] + dmsMatch[8]);
+      var latDms = Number(dmsMatch[1]) + Number(dmsMatch[2]) / 60 + Number(dmsMatch[3]) / 3600;
+      var lonDms = Number(dmsMatch[5]) + Number(dmsMatch[6]) / 60 + Number(dmsMatch[7]) / 3600;
+      latDms = applyHemisphere(latDms, dmsMatch[4], true, isViDms);
+      lonDms = applyHemisphere(lonDms, dmsMatch[8], false, isViDms);
+      if (Math.abs(latDms) <= 90 && Math.abs(lonDms) <= 180) {
+        return { lat: latDms, lon: lonDms };
+      }
+    }
+
+    var ddRegex = /^([+-]?\d+(?:\.\d+)?)\s*[°º]?\s*([BbNnSs])?\s*[,;\s]+\s*([+-]?\d+(?:\.\d+)?)\s*[°º]?\s*([ĐđEeWwTt])?$/;
     var m = text.match(ddRegex);
     if (m) {
-      var a = Number(m[1]), b = Number(m[2]);
+      var a = Number(m[1]), latDir = m[2] || '';
+      var b = Number(m[3]), lonDir = m[4] || '';
       if (!Number.isNaN(a) && !Number.isNaN(b)) {
-        if (Math.abs(a) > 90 && Math.abs(a) <= 180 && Math.abs(b) <= 90) {
+        if (!latDir && !lonDir && Math.abs(a) > 90 && Math.abs(a) <= 180 && Math.abs(b) <= 90) {
           return { lat: b, lon: a };
         }
-        if (Math.abs(a) <= 90 && Math.abs(b) <= 180) {
-          return { lat: a, lon: b };
+        var isViDd = /[BbĐđTt]/.test(latDir + lonDir);
+        var lat = applyHemisphere(a, latDir, true, isViDd);
+        var lon = applyHemisphere(b, lonDir, false, isViDd);
+        if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+          return { lat: lat, lon: lon };
         }
       }
     }
@@ -991,6 +1052,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
   clearBtn.addEventListener('click', function () {
     routeSearchToken++;
+    if (activeSearchAbortCtrl) {
+      try { activeSearchAbortCtrl.abort(); } catch (e) {}
+      activeSearchAbortCtrl = null;
+    }
     clearTimeout(suggestTimer);
     state.isBusy = false;
     goBtn.disabled = false;
@@ -1022,34 +1087,125 @@ document.addEventListener('DOMContentLoaded', function () {
     infoCard.classList.add('is-open');
   }
 
+  function fetchWithTimeout(url, options, timeoutMs, parentSignal) {
+    return new Promise(function (resolve, reject) {
+      if (parentSignal && parentSignal.aborted) {
+        var abortErr = new Error('Aborted');
+        abortErr.name = 'AbortError';
+        reject(abortErr);
+        return;
+      }
+
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timedOut = false;
+      var timer = ctrl ? setTimeout(function () {
+        timedOut = true;
+        try { ctrl.abort(); } catch (e) {}
+      }, timeoutMs || 15000) : null;
+
+      var onParentAbort = function () {
+        if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+      };
+      if (parentSignal && parentSignal.addEventListener) {
+        parentSignal.addEventListener('abort', onParentAbort, { once: true });
+      }
+
+      var reqOpts = Object.assign({}, options || {});
+      if (ctrl) { reqOpts.signal = ctrl.signal; }
+
+      fetch(url, reqOpts)
+        .then(function (res) {
+          if (timer) { clearTimeout(timer); }
+          if (parentSignal && parentSignal.removeEventListener) {
+            parentSignal.removeEventListener('abort', onParentAbort);
+          }
+          resolve(res);
+        })
+        .catch(function (err) {
+          if (timer) { clearTimeout(timer); }
+          if (parentSignal && parentSignal.removeEventListener) {
+            parentSignal.removeEventListener('abort', onParentAbort);
+          }
+          if (timedOut) {
+            var tErr = new Error('Timeout');
+            tErr.name = 'TimeoutError';
+            reject(tErr);
+          } else {
+            reject(err);
+          }
+        });
+    });
+  }
+
+  // --- ĐỊNH TUYẾN OSRM BỀN VỮNG: dùng alternatives=true (tự hạ false), 2 máy chủ dự phòng & timeout rõ ràng ---
   async function fetchOsrmRoutes(waypoints, options) {
     var opts = options || {};
-    var coordStr = waypoints.map(function (pt) { return Number(pt.lon).toFixed(6) + ',' + Number(pt.lat).toFixed(6); }).join(';');
-    var altParam = (waypoints.length === 2) ? (opts.alternatives !== undefined ? opts.alternatives : 3) : 'false';
-    var stepsParam = opts.withSteps ? 'true' : 'false';
-    var url = OSRM_BASE + '/' + coordStr
-      + '?overview=full&geometries=geojson'
-      + '&alternatives=' + encodeURIComponent(altParam)
-      + '&steps=' + stepsParam;
+    var coordStr = waypoints.map(function (pt) {
+      return Number(pt.lon).toFixed(6) + ',' + Number(pt.lat).toFixed(6);
+    }).join(';');
+    var wantAlt = (waypoints.length === 2) && (opts.alternatives !== false && opts.alternatives !== 'false');
+    var wantSteps = Boolean(opts.withSteps);
+    var parentSignal = opts.signal || null;
 
-    if (waypoints.length > 2) {
-      url += '&continue_straight=true';
+    var altTries = wantAlt ? ['true', 'false'] : ['false'];
+    var stepTries = wantSteps ? ['true', 'false'] : ['false'];
+    var lastHttpStatus = 0;
+    var lastOsrmCode = '';
+
+    for (var sIdx = 0; sIdx < stepTries.length; sIdx++) {
+      for (var aIdx = 0; aIdx < altTries.length; aIdx++) {
+        for (var srvIdx = 0; srvIdx < OSRM_SERVERS.length; srvIdx++) {
+          if (parentSignal && parentSignal.aborted) {
+            var abErr = new Error('Aborted');
+            abErr.name = 'AbortError';
+            throw abErr;
+          }
+
+          var url = OSRM_SERVERS[srvIdx] + '/' + coordStr
+            + '?overview=full&geometries=geojson'
+            + '&alternatives=' + altTries[aIdx]
+            + '&steps=' + stepTries[sIdx];
+
+          if (waypoints.length > 2 && sIdx === 0) {
+            url += '&continue_straight=true';
+          }
+
+          try {
+            var res = await fetchWithTimeout(url, {}, 12000, parentSignal);
+            if (!res.ok) {
+              lastHttpStatus = res.status;
+              continue;
+            }
+            var data = await res.json();
+            if (data && data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length) {
+              return data.routes.map(function (r) {
+                return {
+                  coords: r.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }),
+                  distanceM: r.distance,
+                  durationS: r.duration,
+                  legs: Array.isArray(r.legs) ? r.legs : []
+                };
+              });
+            }
+            if (data && data.code) {
+              lastOsrmCode = String(data.code);
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') {
+              throw err;
+            }
+          }
+        }
+      }
     }
 
-    var res = await fetch(url);
-    if (!res.ok) { throw new Error('Không tìm được tuyến đường phù hợp.'); }
-    var data = await res.json();
-    if (!data || data.code !== 'Ok' || !Array.isArray(data.routes) || !data.routes.length) {
-      throw new Error('Không tìm được tuyến đường giữa hai điểm này.');
+    if (lastOsrmCode === 'NoRoute' || lastOsrmCode === 'NoSegment') {
+      throw new Error('Không có đường ô tô kết nối giữa hai tọa độ này (hãy đặt điểm gần mặt đường giao thông hơn).');
     }
-    return data.routes.map(function (r) {
-      return {
-        coords: r.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }),
-        distanceM: r.distance,
-        durationS: r.duration,
-        legs: Array.isArray(r.legs) ? r.legs : []
-      };
-    });
+    if (lastHttpStatus) {
+      throw new Error('Máy chủ định tuyến bản đồ đang bận (HTTP ' + lastHttpStatus + '). Vui lòng bấm tìm lại sau vài giây.');
+    }
+    throw new Error('Không thể kết nối máy chủ định tuyến lúc này. Vui lòng kiểm tra mạng và thử lại.');
   }
 
   function toSmPctValue(inputs) {
@@ -1176,9 +1332,15 @@ document.addEventListener('DOMContentLoaded', function () {
     };
   }
 
-  // D2 & D3: Quét liên tục 100% hành lang tuyến đường qua POST /api/scan-route (1 request duy nhất)
-  async function scanRouteWithBackend(coords, token) {
+  // Quét liên tục 100% hành lang tuyến đường qua POST /api/scan-route (1 request duy nhất, có retry khi Render Cold Start)
+  async function scanRouteWithBackend(coords, token, parentSignal) {
     var targetDateStr = getTargetScanDateStr();
+    var currentMaxDate = getVnDateWithOffset(15);
+    if (dateInput) { dateInput.max = currentMaxDate; }
+    if (targetDateStr > currentMaxDate) {
+      throw new Error('Ngày chọn (' + targetDateStr + ') vượt quá giới hạn dự báo tối đa +15 ngày (' + currentMaxDate + ').');
+    }
+
     var pts = preparePointsForScanRoute(coords, 1500);
     if (pts.length < 2) {
       return {
@@ -1191,11 +1353,15 @@ document.addEventListener('DOMContentLoaded', function () {
       };
     }
 
-    var midPt = pts[Math.floor(pts.length / 2)];
+    var q1Pt = pts[Math.floor(pts.length * 0.25)];
+    var midPt = pts[Math.floor(pts.length * 0.5)];
+    var q3Pt = pts[Math.floor(pts.length * 0.75)];
     var cacheKey = [
       targetDateStr,
       pts[0].lat.toFixed(4), pts[0].lon.toFixed(4),
+      q1Pt.lat.toFixed(4), q1Pt.lon.toFixed(4),
       midPt.lat.toFixed(4), midPt.lon.toFixed(4),
+      q3Pt.lat.toFixed(4), q3Pt.lon.toFixed(4),
       pts[pts.length - 1].lat.toFixed(4), pts[pts.length - 1].lon.toFixed(4),
       pts.length
     ].join('_');
@@ -1204,24 +1370,68 @@ document.addEventListener('DOMContentLoaded', function () {
       return scanRouteSessionCache[cacheKey];
     }
 
-    var res = await fetch(API_BASE + '/api/scan-route', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        date: targetDateStr,
-        points: pts,
-        corridor_m: 150,
-        nms_m: 600,
-        min_prob: 0.85,
-        max_alerts: 25,
-        max_yellow: 15,
-        gap_min_km: 1.0,
-        gee_gap_mode: 'smart',
-        enable_gee_fallback: true
-      })
+    var bodyStr = JSON.stringify({
+      date: targetDateStr,
+      points: pts,
+      corridor_m: 150,
+      nms_m: 600,
+      min_prob: 0.85,
+      max_alerts: 25,
+      max_yellow: 15,
+      gap_min_km: 1.0,
+      gee_gap_mode: 'smart',
+      enable_gee_fallback: true
     });
 
-    var data = await res.json().catch(function () { return {}; });
+    var coldTimer = setTimeout(function () {
+      if (token === routeSearchToken) {
+        showLoadingPanel('Đang khởi động máy chủ dự báo và quét hành lang 30m (có thể mất 20–40 giây ở lần đầu)...', token);
+      }
+    }, 3500);
+
+    var res = null;
+    var data = {};
+    var lastErr = null;
+
+    try {
+      for (var attempt = 1; attempt <= 2; attempt++) {
+        try {
+          res = await fetchWithTimeout(
+            API_BASE + '/api/scan-route',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: bodyStr
+            },
+            75000,
+            parentSignal
+          );
+          data = await res.json().catch(function () { return {}; });
+          if (token !== undefined && token !== routeSearchToken) { return null; }
+
+          // Chỉ retry khi Render trả 502/504 (gateway cold-start), không retry 400 hay 503 báo thiếu thời tiết tường minh
+          if ((res.status === 502 || res.status === 504) && attempt < 2) {
+            await new Promise(function (r) { setTimeout(r, 2500); });
+            continue;
+          }
+          break;
+        } catch (err) {
+          if (err && err.name === 'AbortError') { throw err; }
+          lastErr = err;
+          if (attempt < 2) {
+            await new Promise(function (r) { setTimeout(r, 2500); });
+            continue;
+          }
+          throw new Error('Không thể kết nối máy chủ dự báo sạt lở lúc này. Vui lòng thử lại sau vài giây.');
+        }
+      }
+    } finally {
+      clearTimeout(coldTimer);
+    }
+
+    if (!res) {
+      throw lastErr || new Error('Tạm gián đoạn dịch vụ quét sạt lở — chưa thể đánh giá tuyến đường lúc này.');
+    }
     if (token !== undefined && token !== routeSearchToken) { return null; }
 
     if (!res.ok || (data.status && data.status !== 'ok')) {
@@ -1325,7 +1535,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // --- BỘ TÌM TUYẾN THAY THẾ THÔNG MINH (SẠCH HÌNH HỌC, CHẶN RẼ NHÁNH CỤT, TỐI ƯU THỜI GIAN & AN TOÀN) ---
-  async function findCleanDetourCandidates(primaryRoute, token) {
+  async function findCleanDetourCandidates(primaryRoute, token, parentSignal) {
     var hazards = primaryRoute.hazards || [];
     var cleanCandidates = [];
 
@@ -1348,14 +1558,20 @@ document.addEventListener('DOMContentLoaded', function () {
       return true;
     }
 
-    // Tầng 1: Tuyến thay thế tự nhiên từ OSRM (alternatives=3)
+    // Tầng 1: Tuyến thay thế tự nhiên từ OSRM (alternatives=true)
     try {
-      var osrmList = await fetchOsrmRoutes([state.start, state.end], { alternatives: 3, withSteps: true });
+      var osrmList = await fetchOsrmRoutes([state.start, state.end], {
+        alternatives: true,
+        withSteps: true,
+        signal: parentSignal
+      });
       if (token !== routeSearchToken) { return []; }
       for (var i = 0; i < osrmList.length; i++) {
         tryPushCandidate(osrmList[i], 'osrm_natural');
       }
-    } catch (e) {}
+    } catch (e) {
+      if (e && e.name === 'AbortError') { throw e; }
+    }
 
     // Tầng 2: Cặp đèo tránh song song thực tế (vd: Đèo Prenn <-> Đèo Mimosa)
     if (cleanCandidates.length < 2 && hazards.length) {
@@ -1370,12 +1586,18 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (hitsPass && !viaNearHazard) {
           try {
-            var passRoutes = await fetchOsrmRoutes([state.start, pair.via, state.end], { withSteps: true });
+            var passRoutes = await fetchOsrmRoutes([state.start, pair.via, state.end], {
+              alternatives: false,
+              withSteps: true,
+              signal: parentSignal
+            });
             if (token !== routeSearchToken) { return []; }
             if (passRoutes[0]) {
               tryPushCandidate(passRoutes[0], 'pass_hub');
             }
-          } catch (e) {}
+          } catch (e) {
+            if (e && e.name === 'AbortError') { throw e; }
+          }
         }
       }
     }
@@ -1408,12 +1630,18 @@ document.addEventListener('DOMContentLoaded', function () {
           lon: topH.snapLon + perpLon * offsetsDeg[k]
         };
         try {
-          var detours = await fetchOsrmRoutes([state.start, via, state.end], { withSteps: true });
+          var detours = await fetchOsrmRoutes([state.start, via, state.end], {
+            alternatives: false,
+            withSteps: true,
+            signal: parentSignal
+          });
           if (token !== routeSearchToken) { return []; }
           if (detours[0]) {
             tryPushCandidate(detours[0], 'smart_via');
           }
-        } catch (e) {}
+        } catch (e) {
+          if (e && e.name === 'AbortError') { throw e; }
+        }
       }
     }
 
@@ -1594,7 +1822,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Tô màu đoạn đường qua vùng cảnh báo Vàng & Đỏ
     renderColoredHazardSegments(active);
 
-    // D3: Tầng cảnh báo Vàng (55% - <85%) bám tim đường theo (snapLat, snapLon)
+    // Tầng cảnh báo Vàng (55% - <85%) bám tim đường theo (snapLat, snapLon)
     (active.yellowWarnings || []).forEach(function (yItem, yIdx) {
       var yHtml = '<div class="gar-yellow-wrap">'
         + '<svg class="gar-yellow-svg" viewBox="0 0 26 24" width="24" height="22" xmlns="http://www.w3.org/2000/svg">'
@@ -1626,7 +1854,7 @@ document.addEventListener('DOMContentLoaded', function () {
       ym.addTo(yellowWarningLayerGroup);
     });
 
-    // D3: Tầng cảnh báo Đỏ (>= 85%) bám sát tim đường theo (snapLat, snapLon), nổi trên tầng Vàng
+    // Tầng cảnh báo Đỏ (>= 85%) bám sát tim đường theo (snapLat, snapLon), nổi trên tầng Vàng
     (active.hazards || []).forEach(function (h, hIdx) {
       var triColor = h.isExtreme ? '#7f1d1d' : (h.isPriority ? '#8f0d14' : '#dc2626');
       var strokeColor = h.isExtreme ? '#fde047' : '#ffffff';
@@ -1667,7 +1895,12 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     if (mainLineRef) {
-      map.fitBounds(mainLineRef.getBounds(), { paddingTopLeft: [410, 40], paddingBottomRight: [40, 40], maxZoom: 15 });
+      var isMobile = window.innerWidth <= 768;
+      map.fitBounds(mainLineRef.getBounds(), {
+        paddingTopLeft: isMobile ? [24, 24] : [415, 40],
+        paddingBottomRight: isMobile ? [24, 24] : [40, 40],
+        maxZoom: 15
+      });
     }
   }
 
@@ -1935,7 +2168,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var leastRiskName = leastRiskIdx === 1 ? 'Tuyến 2 (Thay thế)' : 'Tuyến 1 (Chính)';
 
     if (!r2) {
-      var h1 = r1.hazards[0];
+      var h1 = (r1.hazards && r1.hazards[0]) || null;
+      var whyText1 = h1 ? h1.whySimple : 'Độ dốc vách taluy kết hợp lượng mưa và độ ẩm đất đạt ngưỡng cảnh báo cao.';
       infoCard.innerHTML = [
         '<div class="gar-info-head">',
         '  <div>',
@@ -1946,7 +2180,7 @@ document.addEventListener('DOMContentLoaded', function () {
         '</div>',
         buildOutOfProvinceNoticeHtml(r1),
         '<div class="gar-rec-box"><strong>Khuyến cáo tạm dừng chuyến đi:</strong> Khu vực này không có tuyến đường tránh liền mạch phù hợp (các nhánh phụ đều là đường cụt hoặc vòng quá xa). Bạn nên tạm dừng di chuyển trong <strong>3–6 giờ tới</strong> để chờ mưa và độ ẩm đất giảm bớt.</div>',
-        '<div class="gar-why-box"><div class="gar-why-title">Vì sao có cảnh báo?</div><p class="gar-why-text">' + escapeHtml(h1.whySimple) + '</p></div>',
+        '<div class="gar-why-box"><div class="gar-why-title">Vì sao có cảnh báo?</div><p class="gar-why-text">' + escapeHtml(whyText1) + '</p></div>',
         '<div class="gar-decision-row">',
         '  <button type="button" class="gar-btn-continue" id="gar-keep-only">Xem chi tiết Tuyến 1</button>',
         '  <button type="button" class="gar-btn-reroute" id="gar-postpone" style="background:#b91028;">Tạm dừng chuyến đi</button>',
@@ -1964,10 +2198,17 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    var h1Top = r1.hazards.slice().sort(function (a, b) { return b.probPct - a.probPct; })[0];
-    var h2Top = r2.hazards.slice().sort(function (a, b) { return b.probPct - a.probPct; })[0];
+    var h1Top = (r1.hazards || []).slice().sort(function (a, b) { return b.probPct - a.probPct; })[0] || null;
+    var h2Top = (r2.hazards || []).slice().sort(function (a, b) { return b.probPct - a.probPct; })[0] || null;
     var chosenRoute = state.routes[state.activeRouteIdx] || r1;
     var chosenLabel = state.activeRouteIdx === 0 ? 'Tuyến 1' : 'Tuyến 2';
+
+    var r1Badge = h1Top
+      ? '<span class="gar-badge ' + (h1Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h1Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h1Top)) + '</span>'
+      : '<span class="gar-badge is-safe">Không có điểm Đỏ</span>';
+    var r2Badge = h2Top
+      ? '<span class="gar-badge ' + (h2Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h2Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h2Top)) + '</span>'
+      : '<span class="gar-badge is-safe">Không có điểm Đỏ</span>';
 
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
@@ -1984,16 +2225,16 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <div class="gar-compare-col' + (state.activeRouteIdx === 0 ? ' is-selected' : '') + '" data-ridx="0">',
       '    <div class="gar-compare-title">Tuyến 1 (Chính)' + (leastRiskIdx === 0 ? ' · Tối ưu hơn' : '') + '</div>',
       '    <div><strong>' + formatDuration(r1.durationS) + '</strong> · ' + formatDistance(r1.distanceM) + '</div>',
-      '    <div><span class="gar-badge ' + (h1Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h1Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h1Top)) + '</span></div>',
-      '    <div style="font-size:11.5px;color:#64748b;">Đỏ: <strong>' + r1.hazards.length + '</strong> · Vàng: <strong>' + (r1.yellowWarnings || []).length + '</strong></div>',
-      '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h1Top.whySimple) + '</div>',
+      '    <div>' + r1Badge + '</div>',
+      '    <div style="font-size:11.5px;color:#64748b;">Đỏ: <strong>' + (r1.hazards || []).length + '</strong> · Vàng: <strong>' + (r1.yellowWarnings || []).length + '</strong></div>',
+      '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h1Top ? h1Top.whySimple : 'Chưa ghi nhận điểm đỏ.') + '</div>',
       '  </div>',
       '  <div class="gar-compare-col' + (state.activeRouteIdx === 1 ? ' is-selected' : '') + '" data-ridx="1">',
       '    <div class="gar-compare-title">Tuyến 2 (Thay thế)' + (leastRiskIdx === 1 ? ' · Tối ưu hơn' : '') + '</div>',
       '    <div><strong>' + formatDuration(r2.durationS) + '</strong> · ' + formatDistance(r2.distanceM) + '</div>',
-      '    <div><span class="gar-badge ' + (h2Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h2Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h2Top)) + '</span></div>',
-      '    <div style="font-size:11.5px;color:#64748b;">Đỏ: <strong>' + r2.hazards.length + '</strong> · Vàng: <strong>' + (r2.yellowWarnings || []).length + '</strong></div>',
-      '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h2Top.whySimple) + '</div>',
+      '    <div>' + r2Badge + '</div>',
+      '    <div style="font-size:11.5px;color:#64748b;">Đỏ: <strong>' + (r2.hazards || []).length + '</strong> · Vàng: <strong>' + (r2.yellowWarnings || []).length + '</strong></div>',
+      '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h2Top ? h2Top.whySimple : 'Chưa ghi nhận điểm đỏ.') + '</div>',
       '  </div>',
       '</div>',
       '<div class="gar-decision-row">',
@@ -2044,13 +2285,14 @@ document.addEventListener('DOMContentLoaded', function () {
   async function handleRerouteClick() {
     if (state.isBusy || !state.routes.length) { return; }
     var token = routeSearchToken;
+    var signal = resetActiveAbortController();
     state.isBusy = true;
     goBtn.disabled = true;
     showLoadingPanel('Đang tìm các tuyến tránh hợp lệ (lọc bỏ nhánh cụt & tối ưu thời gian)...', token);
 
     try {
       var primary = state.routes[0];
-      var candidates = await findCleanDetourCandidates(primary, token);
+      var candidates = await findCleanDetourCandidates(primary, token, signal);
       if (token !== routeSearchToken) { return; }
 
       if (!candidates.length) {
@@ -2070,7 +2312,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var cand = candidates[cIdx];
         showLoadingPanel('Đang quét 100% khúc cua tuyến tránh ' + (cIdx + 1) + '/' + candidates.length + ' (' + formatDuration(cand.durationS) + ')...', token);
 
-        var scanRes = await scanRouteWithBackend(cand.coords, token);
+        var scanRes = await scanRouteWithBackend(cand.coords, token, signal);
         if (token !== routeSearchToken || !scanRes) { return; }
 
         var routeObj = {
@@ -2092,7 +2334,6 @@ document.addEventListener('DOMContentLoaded', function () {
           if (!bestNoRedRoute || computeRouteSafetyTimeScore(routeObj) < computeRouteSafetyTimeScore(bestNoRedRoute)) {
             bestNoRedRoute = routeObj;
           }
-          // Nếu hoàn toàn không có cả Đỏ lẫn Vàng thì dừng sớm ngay (vừa an toàn nhất vừa nhanh nhất)
           if (scanRes.yellowWarnings.length === 0) {
             break;
           }
@@ -2117,7 +2358,7 @@ document.addEventListener('DOMContentLoaded', function () {
         renderComparePanel();
       }
     } catch (err) {
-      if (token !== routeSearchToken) { return; }
+      if (token !== routeSearchToken || (err && err.name === 'AbortError')) { return; }
       infoCard.innerHTML = '<p style="margin:0;font-size:13px;color:#b91c1c;font-weight:600;">⚠️ ' + escapeHtml(err.message || 'Không thể quét tuyến tránh lúc này.') + '</p>';
       infoCard.classList.add('is-open');
     } finally {
@@ -2133,6 +2374,7 @@ document.addEventListener('DOMContentLoaded', function () {
     closeSuggest();
 
     var token = ++routeSearchToken;
+    var signal = resetActiveAbortController();
 
     if (!state.start && startInput.value.trim()) {
       try {
@@ -2164,8 +2406,13 @@ document.addEventListener('DOMContentLoaded', function () {
     showLoadingPanel('Đang tìm tuyến đường tối ưu...', token);
 
     try {
-      var osrmRoutes = await fetchOsrmRoutes([state.start, state.end], { alternatives: 3, withSteps: false });
+      var osrmRoutes = await fetchOsrmRoutes([state.start, state.end], {
+        alternatives: true,
+        withSteps: false,
+        signal: signal
+      });
       if (token !== routeSearchToken) { return; }
+
       osrmRoutes.sort(function (a, b) { return a.durationS - b.durationS; });
       var best = osrmRoutes[0];
       var primaryRoute = {
@@ -2186,7 +2433,7 @@ document.addEventListener('DOMContentLoaded', function () {
       renderMapRoutes();
 
       showLoadingPanel('Đang quét liên tục 100% khúc cua dọc hành lang tuyến đường (POST /api/scan-route)...', token);
-      var scanRes = await scanRouteWithBackend(primaryRoute.coords, token);
+      var scanRes = await scanRouteWithBackend(primaryRoute.coords, token, signal);
       if (token !== routeSearchToken || !scanRes) { return; }
 
       primaryRoute.hazards = scanRes.hazards;
@@ -2203,7 +2450,7 @@ document.addEventListener('DOMContentLoaded', function () {
         renderSafePanel(primaryRoute, false);
       }
     } catch (err) {
-      if (token !== routeSearchToken) { return; }
+      if (token !== routeSearchToken || (err && err.name === 'AbortError')) { return; }
       infoCard.innerHTML = '<p style="margin:0;font-size:13px;color:#b91c1c;font-weight:600;">⚠️ ' + escapeHtml(err.message || 'Không thể tải tuyến đường lúc này.') + '</p>';
       infoCard.classList.add('is-open');
     } finally {
