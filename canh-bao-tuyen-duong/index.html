@@ -347,6 +347,7 @@
     }
     .gar-badge.is-priority { background: #b91028; }
     .gar-badge.is-high { background: #ea580c; }
+    .gar-badge.is-yellow { background: #eab308; color: #1c1917; }
     .gar-badge.is-safe { background: #16a34a; }
 
     .gar-rec-box {
@@ -363,6 +364,11 @@
       border-left-color: #ea580c;
       background: #fff7ed;
       color: #7c2d12;
+    }
+    .gar-rec-box.is-yellow {
+      border-left-color: #eab308;
+      background: #fefce8;
+      color: #713f12;
     }
     .gar-rec-box.is-safe {
       border-left-color: #16a34a;
@@ -424,6 +430,16 @@
     .gar-hazard-tab.is-active {
       background: #b91028;
       border-color: #b91028;
+      color: #ffffff;
+    }
+    .gar-hazard-tab.is-yellow {
+      border-color: #fde047;
+      background: #fefce8;
+      color: #854d0e;
+    }
+    .gar-hazard-tab.is-yellow.is-active {
+      background: #ca8a04;
+      border-color: #ca8a04;
       color: #ffffff;
     }
 
@@ -685,7 +701,7 @@
 
 <script data-wp-router-options="{&quot;loadOnClientNavigation&quot;:true}" fetchpriority="low" id="@wordpress/block-library/navigation/view-js-module" src="https://benkz15.github.io/GEOALERT/wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=1bf28ded04f9f188bdcb" type="module"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js?ver=1.9.4"></script>
-<script src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-route.js?ver=geoalert-route.js?ver=20261206v2"></script>
+<script src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-route.js?ver=20261217v3"></script>
 <script>
   document.addEventListener('DOMContentLoaded', function () {
     var openBtn = document.querySelector('.wp-block-navigation__responsive-container-open');

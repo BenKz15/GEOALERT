@@ -71,6 +71,15 @@
           date: "2024-12-15",
           expected: "Cao",
           note: "Tọa độ Placemark Google Earth 12°13'19.79\"N 108°46'21.83\"E (cao độ 510.89m)."
+        },
+        {
+          id: "dami_ql55",
+          label: "#17 · Đèo Đa Mi (QL55) — Điểm khảo sát thực địa",
+          lat: 11.2876301,
+          lon: 107.8784389,
+          date: "",
+          expected: "Đánh giá theo ngày hiện tại / ngày chọn",
+          note: "Mốc Đèo Đa Mi (QL55) cập nhật tọa độ chuẩn 11.2876301, 107.8784389 trong khung tỉnh Lâm Đồng mở rộng."
         }
       ]
     },
@@ -183,8 +192,9 @@
 
   function renderNote(noteEl, item) {
     if (!noteEl || !item) return;
+    const dateDisp = item.date || "Hôm nay (thời gian thực)";
     noteEl.innerHTML =
-      `<div><strong>Kỳ vọng mô hình V9.2:</strong> <span style="color:#1F4D2B;font-weight:600;">${item.expected}</span> · <strong>Ngày:</strong> ${item.date} · <strong>Tọa độ:</strong> ${item.lat}, ${item.lon}</div>` +
+      `<div><strong>Kỳ vọng mô hình V9.2:</strong> <span style="color:#1F4D2B;font-weight:600;">${item.expected}</span> · <strong>Ngày:</strong> ${dateDisp} · <strong>Tọa độ:</strong> ${item.lat}, ${item.lon}</div>` +
       `<div style="margin-top:4px;color:#475569;">${item.note}</div>`;
   }
 
