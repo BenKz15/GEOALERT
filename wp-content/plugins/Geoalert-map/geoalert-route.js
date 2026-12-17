@@ -2,8 +2,8 @@ document.addEventListener('DOMContentLoaded', function () {
   var mapEl = document.getElementById('gar-map');
   if (!mapEl || typeof L === 'undefined') { return; }
 
-  var API_BASE = '[https://geoalert-api.onrender.com](https://geoalert-api.onrender.com)';
-  var OSRM_BASE = '[https://router.project-osrm.org/route/v1/driving](https://router.project-osrm.org/route/v1/driving)';
+  var API_BASE = 'https://geoalert-api.onrender.com';
+  var OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
   var DANGER_THRESHOLD = 85; // Ngưỡng Cảnh báo Đỏ theo chuẩn V9.5e (>= 85%)
   var HAZARD_SEGMENT_RADIUS_M = 400; // Tô màu đoạn đường lân cận điểm cảnh báo trên tuyến
 
@@ -39,31 +39,12 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   map.fitBounds(LAM_DONG_BOUNDS);
 
-  // Đọc động coverage_bbox từ GET /api/health
-  function syncCoverageBboxFromHealth() {
-    fetch(API_BASE + '/api/health')
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (info) {
-        var bb = info && info.coverage_bbox;
-        if (!bb) { return; }
-        var minLat = Number(bb.min_lat);
-        var maxLat = Number(bb.max_lat);
-        var minLon = Number(bb.min_lon);
-        var maxLon = Number(bb.max_lon);
-        if ([minLat, maxLat, minLon, maxLon].some(Number.isNaN)) { return; }
-        coverageBbox = { min_lat: minLat, max_lat: maxLat, min_lon: minLon, max_lon: maxLon };
-        LAM_DONG_BOUNDS = L.latLngBounds([minLat, minLon], [maxLat, maxLon]);
-      })
-      .catch(function () {});
-  }
-  syncCoverageBboxFromHealth();
-
   var osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18,
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
 
-  var satLayer = L.tileLayer('[https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/){z}/{y}/{x}', {
+  var satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 18,
     attribution: 'Tiles &copy; Esri'
   });
@@ -250,8 +231,10 @@ document.addEventListener('DOMContentLoaded', function () {
     return d.toISOString().slice(0, 10);
   }
 
-  // --- B1: NÂNG PHIÊN BẢN KHÓA localStorage (v3) & TỰ ĐỘNG DỌN SẠCH CACHE CŨ ---
+  // --- B1 & V9.5e v5: NÂNG KHÓA localStorage (v3) & TỰ ĐỘNG DỌN CACHE THEO cache_version BACKEND ---
   var STORAGE_PREFIX = 'ga_v95_v3_';
+  var CACHE_VERSION_KEY = 'ga_backend_cache_version';
+
   function cleanupLegacyStorageCache() {
     try {
       var toRemove = [];
@@ -265,6 +248,19 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (e) {}
   }
   cleanupLegacyStorageCache();
+
+  function clearAllGaStorageCache() {
+    try {
+      var toRemove = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf('ga_v95_') === 0) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach(function (k) { window.localStorage.removeItem(k); });
+    } catch (e) {}
+  }
 
   var dateInput = document.getElementById('gar-date-input');
   var liveBadgeEl = leftStack ? leftStack.querySelector('.gar-live-pill, .gar-live-badge, [data-gar-live-badge]') : null;
@@ -335,6 +331,43 @@ document.addEventListener('DOMContentLoaded', function () {
   var suggestTimer = null;
   var routeSearchToken = 0;
   var scanRouteSessionCache = {};
+
+  // Đọc động coverage_bbox & tự động dọn cache cũ theo cache_version từ GET /api/health
+  function syncHealthMetadata() {
+    fetch(API_BASE + '/api/health')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (info) {
+        if (!info || typeof info !== 'object') { return; }
+
+        var bb = info.coverage_bbox;
+        if (bb) {
+          var minLat = Number(bb.min_lat);
+          var maxLat = Number(bb.max_lat);
+          var minLon = Number(bb.min_lon);
+          var maxLon = Number(bb.max_lon);
+          if (![minLat, maxLat, minLon, maxLon].some(Number.isNaN)) {
+            coverageBbox = { min_lat: minLat, max_lat: maxLat, min_lon: minLon, max_lon: maxLon };
+            LAM_DONG_BOUNDS = L.latLngBounds([minLat, minLon], [maxLat, maxLon]);
+          }
+        }
+
+        var remoteVer = (info.cache_version !== undefined && info.cache_version !== null)
+          ? String(info.cache_version).trim()
+          : '';
+        if (!remoteVer) { return; }
+
+        var storedVer = null;
+        try { storedVer = window.localStorage.getItem(CACHE_VERSION_KEY); } catch (e) {}
+
+        if (storedVer !== remoteVer) {
+          clearAllGaStorageCache();
+          try { window.localStorage.setItem(CACHE_VERSION_KEY, remoteVer); } catch (e) {}
+          scanRouteSessionCache = {};
+        }
+      })
+      .catch(function () {});
+  }
+  syncHealthMetadata();
 
   if (dateInput) {
     dateInput.max = maxAllowedDateStr;
@@ -712,7 +745,7 @@ document.addEventListener('DOMContentLoaded', function () {
       : (coords.length ? coords[coords.length - 1] : null);
 
     if (!originPt || !destPt) {
-      return '[https://www.google.com/maps](https://www.google.com/maps)';
+      return 'https://www.google.com/maps';
     }
 
     var params = [
@@ -740,7 +773,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    return '[https://www.google.com/maps/dir/](https://www.google.com/maps/dir/)?' + params.join('&');
+    return 'https://www.google.com/maps/dir/?' + params.join('&');
   }
 
   function buildGoogleMapsLinkHtml(route, customLabel) {
@@ -851,7 +884,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (state.end) {
       var endIcon = L.divIcon({
         className: '',
-        html: '<svg viewBox="0 0 24 36" width="30" height="42" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">'
+        html: '<svg viewBox="0 0 24 36" width="30" height="42" xmlns="http://www.w3.org/2000/svg">'
             + '<path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 24 12 24s12-15 12-24C24 5.4 18.6 0 12 0z" fill="#EA4335" stroke="#ffffff" stroke-width="1.5"/>'
             + '<circle cx="12" cy="12" r="4.5" fill="#7A1F18"/></svg>',
         iconSize: [30, 42],
@@ -868,7 +901,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (coords) {
       return [{ lat: coords.lat, lon: coords.lon, label: coords.lat.toFixed(5) + ', ' + coords.lon.toFixed(5) }];
     }
-    var url = '[https://photon.komoot.io/api/?q=](https://photon.komoot.io/api/?q=)' + encodeURIComponent(query) + '&lat=11.75&lon=108.15&limit=5';
+    var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&lat=11.75&lon=108.15&limit=5';
     var res = await fetch(url);
     var data = await res.json();
     var feats = (data && data.features) || [];
@@ -1206,7 +1239,6 @@ document.addEventListener('DOMContentLoaded', function () {
       return mapScanRouteItem(it, targetDateStr, true);
     });
 
-    // Sắp xếp theo thứ tự km dọc tuyến (nếu có) hoặc xác suất giảm dần
     redList.sort(function (a, b) {
       if (a.routeKm !== null && b.routeKm !== null) { return a.routeKm - b.routeKm; }
       return b.probPct - a.probPct;
@@ -1565,7 +1597,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // D3: Tầng cảnh báo Vàng (55% - <85%) bám tim đường theo (snapLat, snapLon)
     (active.yellowWarnings || []).forEach(function (yItem, yIdx) {
       var yHtml = '<div class="gar-yellow-wrap">'
-        + '<svg class="gar-yellow-svg" viewBox="0 0 26 24" width="24" height="22" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">'
+        + '<svg class="gar-yellow-svg" viewBox="0 0 26 24" width="24" height="22" xmlns="http://www.w3.org/2000/svg">'
         + '  <path d="M13 2 L24 22 L2 22 Z" fill="#eab308" stroke="#713f12" stroke-width="2" stroke-linejoin="round"/>'
         + '  <rect x="11.9" y="8.5" width="2.2" height="6.2" rx="1" fill="#1c1917"/>'
         + '  <circle cx="13" cy="17.8" r="1.3" fill="#1c1917"/>'
@@ -1601,7 +1633,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var markColor = h.isExtreme ? '#fde047' : '#ffffff';
       var iconHtml = '<div class="gar-tri-wrap' + (h.isExtreme ? ' is-extreme' : '') + '">'
         + '<div class="gar-pulse-ring"></div>'
-        + '<svg class="gar-tri-svg" viewBox="0 0 28 26" width="28" height="28" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">'
+        + '<svg class="gar-tri-svg" viewBox="0 0 28 26" width="28" height="28" xmlns="http://www.w3.org/2000/svg">'
         + '  <path d="M14 2 L26 24 L2 24 Z" fill="' + triColor + '" stroke="' + strokeColor + '" stroke-width="' + (h.isExtreme ? '2.4' : '2') + '" stroke-linejoin="round"/>'
         + '  <rect x="12.8" y="9.5" width="2.4" height="7" rx="1" fill="' + markColor + '"/>'
         + '  <circle cx="14" cy="19.5" r="1.4" fill="' + markColor + '"/>'

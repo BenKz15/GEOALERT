@@ -37,30 +37,6 @@ document.addEventListener('DOMContentLoaded', function () {
   window.globalGeoAlertMap = map;
   globalGeoAlertMap = map;
 
-  // Đọc động ranh giới tỉnh mới từ GET /api/health -> coverage_bbox
-  function syncCoverageBboxFromHealth() {
-    fetch(API_BASE + '/api/health')
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (info) {
-        var bb = info && info.coverage_bbox;
-        if (!bb) { return; }
-        var minLat = Number(bb.min_lat);
-        var maxLat = Number(bb.max_lat);
-        var minLon = Number(bb.min_lon);
-        var maxLon = Number(bb.max_lon);
-        if ([minLat, maxLat, minLon, maxLon].some(Number.isNaN)) { return; }
-        coverageBbox = { min_lat: minLat, max_lat: maxLat, min_lon: minLon, max_lon: maxLon };
-        tinhBounds = L.latLngBounds([minLat, minLon], [maxLat, maxLon]);
-        gioiHan = L.latLngBounds([minLat - 0.40, minLon - 0.40], [maxLat + 0.40, maxLon + 0.40]);
-        map.setMaxBounds(gioiHan);
-        if (currentLayer3IconsData.length) {
-          renderLayer3Icons();
-        }
-      })
-      .catch(function () {});
-  }
-  syncCoverageBboxFromHealth();
-
   // Pane riêng cho Lớp 1 & Lớp 2 nằm dưới vòng tròn bán kính (overlayPane = 400)
   var layer1Pane = map.createPane('gaLayer1Pane');
   layer1Pane.style.zIndex = 350;
@@ -103,10 +79,18 @@ document.addEventListener('DOMContentLoaded', function () {
   var maxDateStr = getVnDateStr(15);
   var MAX_RADIUS = 5000;
 
-  // --- BỘ NHỚ ĐỆM BỀN VỮNG (localStorage) PHIÊN BẢN V3 & DỌN SẠCH CACHE CŨ ---
+  // --- BỘ NHỚ ĐỆM BỀN VỮNG (localStorage) & TỰ ĐỘNG DỌN CACHE THEO cache_version BACKEND ---
   var STORAGE_PREFIX = 'ga_v95_v3_';
+  var CACHE_VERSION_KEY = 'ga_backend_cache_version';
   var TTL_HISTORY_MS = 14 * 86400 * 1000; // Ngày lịch sử: lưu 14 ngày
   var TTL_LIVE_MS    = 90 * 60 * 1000;    // Hôm nay / dự báo: lưu 90 phút
+  var activeBackendCacheVersion = null;
+
+  try {
+    activeBackendCacheVersion = window.localStorage.getItem(CACHE_VERSION_KEY) || null;
+  } catch (e) {
+    activeBackendCacheVersion = null;
+  }
 
   function cleanupLegacyStorageCache() {
     try {
@@ -123,6 +107,24 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (e) {}
   }
   cleanupLegacyStorageCache();
+
+  function clearAllGaStorageCache() {
+    var removedCount = 0;
+    try {
+      var toRemove = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf('ga_v95_') === 0) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach(function (k) {
+        window.localStorage.removeItem(k);
+        removedCount++;
+      });
+    } catch (e) {}
+    return removedCount;
+  }
 
   function getTtlForDate(dateStr) {
     return (dateStr && dateStr < getVnDateStr(0)) ? TTL_HISTORY_MS : TTL_LIVE_MS;
@@ -190,9 +192,18 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // --- BỘ NHỚ ĐỆM TĨNH TỪ GITHUB PAGES (Chỉ nhận schema v95e-v3 để không trả đè dữ liệu cũ) ---
+  // --- BỘ NHỚ ĐỆM TĨNH TỪ GITHUB PAGES (Kiểm tra khớp schema v95e-v3 và cache_version Backend) ---
   var v92StaticCache = null;
   var dailyStaticCache = null;
+
+  function isStaticCacheVersionValid(obj) {
+    if (!obj || typeof obj !== 'object') { return false; }
+    if (obj.schema_version !== STATIC_SCHEMA_VERSION) { return false; }
+    if (activeBackendCacheVersion && obj.backend_cache_version !== activeBackendCacheVersion) {
+      return false;
+    }
+    return true;
+  }
 
   function fetchStaticJsonWithTimeout(url, timeoutMs) {
     return new Promise(function (resolve) {
@@ -227,13 +238,13 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   var staticDataReadyPromise = Promise.all([
-    fetchStaticJsonWithTimeout(STATIC_DATA_BASE + '/v92-static.json?v=3', 4000),
-    fetchStaticJsonWithTimeout(STATIC_DATA_BASE + '/daily-cache.json?v=3&t=' + Math.floor(Date.now() / (15 * 60 * 1000)), 4000)
+    fetchStaticJsonWithTimeout(STATIC_DATA_BASE + '/v92-static.json?v=5', 4000),
+    fetchStaticJsonWithTimeout(STATIC_DATA_BASE + '/daily-cache.json?v=5&t=' + Math.floor(Date.now() / (15 * 60 * 1000)), 4000)
   ]).then(function (arr) {
     var v92Obj = (arr[0] && typeof arr[0] === 'object') ? arr[0] : null;
     var dailyObj = (arr[1] && typeof arr[1] === 'object') ? arr[1] : null;
-    v92StaticCache = (v92Obj && v92Obj.schema_version === STATIC_SCHEMA_VERSION) ? v92Obj : null;
-    dailyStaticCache = (dailyObj && dailyObj.schema_version === STATIC_SCHEMA_VERSION) ? dailyObj : null;
+    v92StaticCache = isStaticCacheVersionValid(v92Obj) ? v92Obj : null;
+    dailyStaticCache = isStaticCacheVersionValid(dailyObj) ? dailyObj : null;
   }).catch(function () {});
 
   var state = {
@@ -320,6 +331,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var currentLayer2Date = todayStr;
   var currentLayer3IconsData = [];
   var currentLayer3Date = null;
+  var currentLayer3Source = null; // 'live' | 'storage' | 'static'
 
   var predictToken = 0;
   var mapLoadToken = 0;
@@ -345,6 +357,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var overlayStatusEl = document.getElementById('ga-overlay-status');
   var metaThreshEl    = document.getElementById('ga-meta-thresholds');
   var sourceModeBadge = document.getElementById('ga-source-mode-badge');
+  var provSummaryBar  = document.getElementById('ga-province-summary-bar');
   var statusBanner    = document.getElementById('ga-map-status-banner');
   var todayBtn        = document.getElementById('ga-today-btn');
   var dateInput       = document.getElementById('ga-date-input');
@@ -358,6 +371,78 @@ document.addEventListener('DOMContentLoaded', function () {
   var ovrResetBtn  = document.getElementById('ga-ovr-reset');
   var ovrBadgeEl   = document.getElementById('ga-ovr-badge');
   var ovrStatusEl  = document.getElementById('ga-ovr-status');
+
+  // Đồng bộ coverage_bbox + tự động dọn sạch cache cũ khi Backend đổi cache_version (v4 -> v5...)
+  function syncHealthMetadata() {
+    fetch(API_BASE + '/api/health')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (info) {
+        if (!info || typeof info !== 'object') { return; }
+
+        // 1. Cập nhật động ranh giới tỉnh từ coverage_bbox
+        var bb = info.coverage_bbox;
+        if (bb) {
+          var minLat = Number(bb.min_lat);
+          var maxLat = Number(bb.max_lat);
+          var minLon = Number(bb.min_lon);
+          var maxLon = Number(bb.max_lon);
+          if (![minLat, maxLat, minLon, maxLon].some(Number.isNaN)) {
+            coverageBbox = { min_lat: minLat, max_lat: maxLat, min_lon: minLon, max_lon: maxLon };
+            tinhBounds = L.latLngBounds([minLat, minLon], [maxLat, maxLon]);
+            gioiHan = L.latLngBounds([minLat - 0.40, minLon - 0.40], [maxLat + 0.40, maxLon + 0.40]);
+            map.setMaxBounds(gioiHan);
+            if (currentLayer3IconsData.length) {
+              renderLayer3Icons();
+            }
+          }
+        }
+
+        // 2. Tự động kiểm tra cache_version từ Backend & dọn sạch cache cũ nếu phiên bản thay đổi
+        var remoteVer = (info.cache_version !== undefined && info.cache_version !== null)
+          ? String(info.cache_version).trim()
+          : '';
+        if (!remoteVer) { return; }
+
+        var storedVer = null;
+        try { storedVer = window.localStorage.getItem(CACHE_VERSION_KEY); } catch (e) {}
+
+        var versionChanged = (storedVer !== remoteVer);
+        activeBackendCacheVersion = remoteVer;
+
+        if (versionChanged) {
+          clearAllGaStorageCache();
+          try { window.localStorage.setItem(CACHE_VERSION_KEY, remoteVer); } catch (e) {}
+
+          predictPointCache = {};
+          mapLayersCache = {};
+          if (currentLayer3Source !== 'live') {
+            provinceHotspotsCache = {};
+          }
+        }
+
+        // Vô hiệu hóa cache tĩnh nếu chưa khớp cache_version mới từ Backend
+        var dailyInvalidated = Boolean(dailyStaticCache && !isStaticCacheVersionValid(dailyStaticCache));
+        var v92Invalidated = Boolean(v92StaticCache && !isStaticCacheVersionValid(v92StaticCache));
+        if (dailyInvalidated) { dailyStaticCache = null; }
+        if (v92Invalidated) { v92StaticCache = null; }
+
+        var needRefreshLayer3 = versionChanged
+          && (currentLayer3Source === 'storage' || (currentLayer3Source === 'static' && dailyInvalidated));
+        if (needRefreshLayer3) {
+          loadProvinceHotspots(state.date, true);
+        }
+
+        if (versionChanged && state.lat !== null && state.lon !== null) {
+          runPredict();
+          if (isRasterLayerEnabled()) {
+            clearLayer1And2Overlays();
+            loadPointMapLayers(state.date, state.lat, state.lon, state.radius);
+          }
+        }
+      })
+      .catch(function () {});
+  }
+  syncHealthMetadata();
 
   function getOverrideSignature() {
     if (!hasWeatherOverride()) { return ''; }
@@ -468,6 +553,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (needLayer3) {
       layer3Group.clearLayers();
       currentLayer3IconsData = [];
+      hideProvinceSummaryBar();
     }
 
     runPredict().finally(function () {
@@ -542,6 +628,12 @@ document.addEventListener('DOMContentLoaded', function () {
       .replace(/"/g, '&quot;');
   }
 
+  function formatIntVi(val) {
+    var n = Number(val);
+    if (val === undefined || val === null || val === '' || Number.isNaN(n)) { return null; }
+    return Math.round(n).toLocaleString('vi-VN');
+  }
+
   function toPctNumber(rawVal) {
     var n = Number(rawVal);
     if (rawVal === undefined || rawVal === null || rawVal === '' || Number.isNaN(n)) { return null; }
@@ -593,6 +685,61 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function formatRadius(r) {
     return r >= 1000 ? (r / 1000) + ' km' : r + ' m';
+  }
+
+  // --- THANH TÓM TẮT QUY MÔ BÃO TOÀN TỈNH (LỚP 3 — V9.5e v5) ---
+  function hideProvinceSummaryBar() {
+    if (!provSummaryBar) { return; }
+    provSummaryBar.style.display = 'none';
+    provSummaryBar.innerHTML = '';
+  }
+
+  function renderProvinceSummaryBar(pack, selectedDate) {
+    if (!provSummaryBar || !pack) { return; }
+    var icons = Array.isArray(pack.icons) ? pack.icons : [];
+    var iconCount = (pack.icon_count !== undefined && pack.icon_count !== null)
+      ? Number(pack.icon_count)
+      : icons.length;
+
+    var extremeCount = (pack.extreme_count !== undefined && pack.extreme_count !== null)
+      ? Number(pack.extreme_count)
+      : icons.filter(function (pt) { return getIconSeverity(pt) === 'extreme'; }).length;
+
+    var highCount = (pack.high_count !== undefined && pack.high_count !== null)
+      ? Number(pack.high_count)
+      : Math.max(0, iconCount - extremeCount);
+
+    var hasRawCount = pack.raw_hotspot_count !== undefined && pack.raw_hotspot_count !== null && !Number.isNaN(Number(pack.raw_hotspot_count));
+    var rawCount = hasRawCount ? Number(pack.raw_hotspot_count) : null;
+    var wxText = formatWeatherSummary(pack.weather_summary);
+
+    var toneCls = '';
+    if (iconCount === 0 && (!hasRawCount || rawCount === 0)) {
+      toneCls = ' is-calm';
+    } else if ((hasRawCount && rawCount >= 1000) || extremeCount >= 20 || iconCount >= 120) {
+      toneCls = ' is-severe';
+    }
+
+    var chips = [];
+    chips.push('<span style="font-weight:800;color:#0f172a;">📊 Quy mô toàn tỉnh (' + escapeHtml(selectedDate || state.date) + '):</span>');
+
+    if (hasRawCount) {
+      chips.push('<span class="ga-prov-stat-chip">Vượt ngưỡng 92%: ' + escapeHtml(formatIntVi(rawCount)) + ' vị trí</span>');
+    }
+    chips.push('<span class="ga-prov-stat-chip">Hiển thị: ' + escapeHtml(formatIntVi(iconCount)) + ' điểm chọn lọc</span>');
+
+    if (extremeCount > 0) {
+      chips.push('<span class="ga-prov-stat-chip is-extreme">Cực đoan (≥96%): ' + escapeHtml(formatIntVi(extremeCount)) + '</span>');
+    }
+    if (highCount > 0 || (extremeCount === 0 && iconCount > 0)) {
+      chips.push('<span class="ga-prov-stat-chip is-high">Rất cao (92–&lt;96%): ' + escapeHtml(formatIntVi(highCount)) + '</span>');
+    }
+
+    provSummaryBar.className = 'ga-prov-summary-bar' + toneCls;
+    provSummaryBar.innerHTML =
+      '<div class="ga-prov-summary-stats">' + chips.join('') + '</div>'
+      + (wxText ? ('<div class="ga-prov-summary-text">' + escapeHtml(wxText) + '</div>') : '');
+    provSummaryBar.style.display = 'block';
   }
 
   // C3: Đọc trực tiếp nhãn risk_level từ Backend (/predict) để ca >= 92% hiển thị đúng "Rất cao"
@@ -1065,14 +1212,14 @@ document.addEventListener('DOMContentLoaded', function () {
     if (predictPointCache[cacheKey]) { return predictPointCache[cacheKey]; }
 
     var baseKey = Number(lat).toFixed(4) + '_' + Number(lon).toFixed(4) + '_' + dateStr;
-    if (v92StaticCache && v92StaticCache.points) {
+    if (isStaticCacheVersionValid(v92StaticCache) && v92StaticCache.points) {
       var v92Hit = v92StaticCache.points[cacheKey] || (r === 1000 ? v92StaticCache.points[baseKey] : null);
       if (v92Hit) {
         predictPointCache[cacheKey] = v92Hit;
         return v92Hit;
       }
     }
-    if (dailyStaticCache && dailyStaticCache.points) {
+    if (isStaticCacheVersionValid(dailyStaticCache) && dailyStaticCache.points) {
       var dailyHit = dailyStaticCache.points[cacheKey] || (r === 1000 ? dailyStaticCache.points[baseKey] : null);
       if (dailyHit) {
         predictPointCache[cacheKey] = dailyHit;
@@ -1110,25 +1257,26 @@ document.addEventListener('DOMContentLoaded', function () {
       layer3Group.clearLayers();
       currentLayer3IconsData = [];
       currentLayer3Date = null;
+      currentLayer3Source = null;
+      hideProvinceSummaryBar();
       showErrorBanner('Ngày chọn (' + (selectedDate || 'trống') + ') vượt quá giới hạn dự báo tối đa +15 ngày (' + currentMax + ').');
       return;
     }
 
     await staticDataReadyPromise;
 
-    // Ưu tiên đọc tệp daily-cache.json chuẩn v95e-v3 nếu trùng ngày đang xem
-    if (!forceRefresh && dailyStaticCache && dailyStaticCache.date === selectedDate) {
-      if (dailyStaticCache.province_hotspots && Array.isArray(dailyStaticCache.province_hotspots.icons)) {
-        provinceHotspotsCache[selectedDate] = dailyStaticCache.province_hotspots;
+    // Ưu tiên đọc tệp daily-cache.json nếu trùng ngày & khớp cache_version Backend
+    if (!forceRefresh && isStaticCacheVersionValid(dailyStaticCache) && dailyStaticCache.date === selectedDate) {
+      var staticProv = dailyStaticCache.province_hotspots;
+      if (staticProv && Array.isArray(staticProv.icons)) {
+        provinceHotspotsCache[selectedDate] = staticProv;
         currentLayer3Date = selectedDate;
-        currentLayer3IconsData = dailyStaticCache.province_hotspots.icons;
+        currentLayer3IconsData = staticProv.icons;
+        currentLayer3Source = 'static';
         renderLayer3Icons();
         hideErrorBanner();
-        updateLegendMeta(
-          dailyStaticCache.province_hotspots.meta_thresholds,
-          dailyStaticCache.province_hotspots.weather_summary,
-          dailyStaticCache.province_hotspots.source_mode
-        );
+        updateLegendMeta(staticProv.meta_thresholds, staticProv.weather_summary, staticProv.source_mode);
+        renderProvinceSummaryBar(staticProv, selectedDate);
         return;
       }
     }
@@ -1139,9 +1287,11 @@ document.addEventListener('DOMContentLoaded', function () {
         provinceHotspotsCache[selectedDate] = cached;
         currentLayer3Date = selectedDate;
         currentLayer3IconsData = cached.icons;
+        currentLayer3Source = 'storage';
         renderLayer3Icons();
         hideErrorBanner();
         updateLegendMeta(cached.meta_thresholds, cached.weather_summary, cached.source_mode);
+        renderProvinceSummaryBar(cached, selectedDate);
         return;
       }
     }
@@ -1153,6 +1303,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Xóa sạch Lớp 3 cũ trước khi tải ngày mới
     layer3Group.clearLayers();
     currentLayer3IconsData = [];
+    hideProvinceSummaryBar();
 
     showLoadingBanner('Đang tải các điểm nóng cảnh báo toàn tỉnh Lâm Đồng ngày ' + selectedDate + '...');
 
@@ -1180,6 +1331,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
       var provPack = {
         icons: iconsList,
+        raw_hotspot_count: (data.raw_hotspot_count !== undefined && data.raw_hotspot_count !== null) ? Number(data.raw_hotspot_count) : null,
+        icon_count: (data.icon_count !== undefined && data.icon_count !== null) ? Number(data.icon_count) : iconsList.length,
+        extreme_count: (data.extreme_count !== undefined && data.extreme_count !== null) ? Number(data.extreme_count) : null,
+        high_count: (data.high_count !== undefined && data.high_count !== null) ? Number(data.high_count) : null,
         meta_thresholds: data.meta_thresholds,
         weather_summary: data.weather_summary,
         source_mode: data.source_mode
@@ -1189,15 +1344,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
       currentLayer3Date = selectedDate;
       currentLayer3IconsData = iconsList;
+      currentLayer3Source = 'live';
       renderLayer3Icons();
       hideErrorBanner();
       updateLegendMeta(data.meta_thresholds, data.weather_summary, data.source_mode);
+      renderProvinceSummaryBar(provPack, selectedDate);
     } catch (err) {
       clearTimeout(coldStartTimer);
       if (token !== hotspotsToken || (err && err.name === 'AbortError')) { return; }
       layer3Group.clearLayers();
       currentLayer3IconsData = [];
       currentLayer3Date = null;
+      currentLayer3Source = null;
+      hideProvinceSummaryBar();
       showErrorBanner('Không thể tải điểm nóng toàn tỉnh: ' + (err && err.message ? err.message : 'Lỗi kết nối máy chủ dự báo.'));
     }
   }

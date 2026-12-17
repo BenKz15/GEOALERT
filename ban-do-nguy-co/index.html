@@ -136,6 +136,60 @@ img:is([sizes=auto i],[sizes^="auto," i]){contain-intrinsic-size:3000px 1500px}
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.32), 0 4px 12px rgba(15, 23, 42, 0.38);
 }
 
+/* Thanh tóm tắt quy mô bão toàn tỉnh Lớp 3 (V9.5e v5) */
+.ga-prov-summary-bar {
+  margin-bottom: 8px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #1e293b;
+}
+.ga-prov-summary-bar.is-calm {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+.ga-prov-summary-bar.is-severe {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+.ga-prov-summary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 4px;
+}
+.ga-prov-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+}
+.ga-prov-stat-chip.is-extreme {
+  background: #7f1d1d;
+  border-color: #fde047;
+  color: #fef08a;
+}
+.ga-prov-stat-chip.is-high {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.ga-prov-summary-text {
+  font-size: 12px;
+  color: #334155;
+}
+
 /* Mục thu gọn nhập lượng mưa thực đo trạm Vrain (C5) */
 .ga-vrain-details {
   margin-bottom: 9px;
@@ -376,6 +430,9 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
           <span id="ga-source-mode-badge" style="font-size:12px;color:#475569;"></span>
         </div>
 
+        <!-- DÒNG TÓM TẮT QUY MÔ BÃO TOÀN TỈNH (LỚP 3 — ĐỒNG BỘ THEO NGÀY) -->
+        <div id="ga-province-summary-bar" class="ga-prov-summary-bar" style="display:none;"></div>
+
         <!-- MỤC THU GỌN NHẬP MƯA THỰC ĐO TRẠM VRAIN (TÙY CHỌN GHI ĐÈ THỜI TIẾT) -->
         <details id="ga-vrain-box" class="ga-vrain-details">
           <summary>
@@ -554,7 +611,7 @@ a{text-decoration-thickness:1px!important;text-underline-offset:.1em}:where(.wp-
 <script id="leaflet-js-js" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js?ver=1.9.4"></script>
 <script id="leaflet-markercluster-js" src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script id="geoalert-data-js" src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-data.js?ver=1792833232"></script>
-<script id="geoalert-map-js" src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-map.js?ver=20261217v3"></script>
+<script id="geoalert-map-js" src="https://benkz15.github.io/GEOALERT/wp-content/plugins/Geoalert-map/geoalert-map.js?ver=20261218v5"></script>
 <script>
   function zoomToZone(lat, lon, zoom, label) {
     if (typeof window.runGeoAlertZoneSelect === "function") {

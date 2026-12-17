@@ -95,14 +95,18 @@ async function wakeUpRender() {
     try {
       const r = await fetchJsonWithRetry(`${API_BASE}/api/health`, {}, 1, 30000);
       if (r.ok) {
-        console.log(`Máy chủ Render V9.5e đã sẵn sàng (HTTP ${r.status}).`);
-        return;
+        const cacheVer = (r.data && r.data.cache_version !== undefined && r.data.cache_version !== null)
+          ? String(r.data.cache_version).trim()
+          : null;
+        console.log(`Máy chủ Render V9.5e đã sẵn sàng (HTTP ${r.status}, cache_version=${cacheVer || 'none'}).`);
+        return cacheVer;
       }
     } catch (e) {
       console.log(`Chờ Render khởi động (lần ${i}/5)...`);
     }
     await sleep(4000);
   }
+  return null;
 }
 
 // Gọi POST /predict để lưu đủ risk_level ("Rất cao"), Exact 4-Group Shapley (why_factors) và max_in_radius
@@ -136,13 +140,16 @@ async function readJsonSafe(filePath) {
   }
 }
 
-async function buildV92Static() {
+async function buildV92Static(backendCacheVersion) {
   console.log('\n=== BẮT ĐẦU TẠO DATA TĨNH V9.5e (v95e-v3) CHO 16 MỐC LỊCH SỬ ===');
   const existing = await readJsonSafe(V92_FILE);
-  // Chỉ giữ lại điểm cũ nếu đã đúng chuẩn schema v95e-v3, tuyệt đối không gộp dữ liệu schema cũ
-  const points = (existing && existing.schema_version === SCHEMA_VERSION && existing.points)
-    ? { ...existing.points }
-    : {};
+  const sameVersion = Boolean(
+    existing
+    && existing.schema_version === SCHEMA_VERSION
+    && (!backendCacheVersion || existing.backend_cache_version === backendCacheVersion)
+  );
+  // Chỉ giữ lại điểm cũ nếu khớp cả schema lẫn cache_version từ Backend
+  const points = (sameVersion && existing.points) ? { ...existing.points } : {};
 
   for (const item of V92_ITEMS) {
     if (isTimeBudgetExceeded()) {
@@ -161,15 +168,16 @@ async function buildV92Static() {
 
   const output = {
     schema_version: SCHEMA_VERSION,
+    backend_cache_version: backendCacheVersion || null,
     version: 'v95e-static-3',
     generated_at: new Date().toISOString(),
     points
   };
   await fs.writeFile(V92_FILE, JSON.stringify(output, null, 2), 'utf8');
-  console.log(`Đã lưu ${V92_FILE} (${Object.keys(points).length} điểm chuẩn V9.5e).`);
+  console.log(`Đã lưu ${V92_FILE} (${Object.keys(points).length} điểm, cache_version=${backendCacheVersion || 'none'}).`);
 }
 
-async function buildDailyCache() {
+async function buildDailyCache(backendCacheVersion) {
   const todayStr = getVnDateStr(0);
   console.log(`\n=== BẮT ĐẦU TẠO DAILY CACHE V9.5e (v95e-v3) CHO NGÀY ${todayStr} ===`);
 
@@ -189,7 +197,7 @@ async function buildDailyCache() {
     await sleep(350);
   }
 
-  // Bước B: Gọi GET /api/province-hotspots?date=hôm_nay để lưu sẵn toàn bộ Lớp 3 toàn tỉnh
+  // Bước B: Gọi GET /api/province-hotspots?date=hôm_nay để lưu sẵn toàn bộ Lớp 3 + thống kê quy mô bão
   if (!isTimeBudgetExceeded()) {
     try {
       console.log(`[Daily Province Hotspots] GET /api/province-hotspots?date=${todayStr}...`);
@@ -201,13 +209,30 @@ async function buildDailyCache() {
       );
       if (provRes.ok && (!provRes.data.status || provRes.data.status === 'ok')) {
         const icons = Array.isArray(provRes.data.icons) ? provRes.data.icons : [];
+        const rawCount = (provRes.data.raw_hotspot_count !== undefined && provRes.data.raw_hotspot_count !== null)
+          ? Number(provRes.data.raw_hotspot_count)
+          : null;
+        const iconCount = (provRes.data.icon_count !== undefined && provRes.data.icon_count !== null)
+          ? Number(provRes.data.icon_count)
+          : icons.length;
+        const extremeCount = (provRes.data.extreme_count !== undefined && provRes.data.extreme_count !== null)
+          ? Number(provRes.data.extreme_count)
+          : icons.filter((it) => String(it?.severity || '').toLowerCase() === 'extreme' || Number(it?.prob_pct ?? (Number(it?.prob) * 100)) >= 96).length;
+        const highCount = (provRes.data.high_count !== undefined && provRes.data.high_count !== null)
+          ? Number(provRes.data.high_count)
+          : Math.max(0, iconCount - extremeCount);
+
         provinceHotspots = {
           icons,
+          raw_hotspot_count: rawCount,
+          icon_count: iconCount,
+          extreme_count: extremeCount,
+          high_count: highCount,
           meta_thresholds: provRes.data.meta_thresholds || null,
           weather_summary: provRes.data.weather_summary || '',
           source_mode: provRes.data.source_mode || 'forecast'
         };
-        console.log(`Đã lấy /api/province-hotspots: ${icons.length} icon toàn tỉnh.`);
+        console.log(`Đã lấy /api/province-hotspots: raw=${rawCount ?? '-'}, hiển thị=${iconCount} (cực đoan=${extremeCount}, rất cao=${highCount}).`);
       } else {
         console.warn(`Lỗi /api/province-hotspots (HTTP ${provRes.status}).`);
       }
@@ -218,6 +243,7 @@ async function buildDailyCache() {
 
   const output = {
     schema_version: SCHEMA_VERSION,
+    backend_cache_version: backendCacheVersion || null,
     version: 'daily-cache-3',
     date: todayStr,
     generated_at: new Date().toISOString(),
@@ -226,7 +252,7 @@ async function buildDailyCache() {
   };
 
   await fs.writeFile(DAILY_FILE, JSON.stringify(output, null, 2), 'utf8');
-  console.log(`Đã lưu ${DAILY_FILE} (${Object.keys(points).length} điểm, ${provinceHotspots ? provinceHotspots.icons.length : 0} icon toàn tỉnh).`);
+  console.log(`Đã lưu ${DAILY_FILE} (${Object.keys(points).length} điểm, ${provinceHotspots ? provinceHotspots.icon_count : 0} icon toàn tỉnh, cache_version=${backendCacheVersion || 'none'}).`);
 }
 
 async function main() {
@@ -234,16 +260,20 @@ async function main() {
   const mode = modeArg ? modeArg.split('=')[1] : 'daily';
 
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await wakeUpRender();
+  const backendCacheVersion = await wakeUpRender();
 
   const existingV92 = await readJsonSafe(V92_FILE);
-  const v92UpToDate = Boolean(existingV92 && existingV92.schema_version === SCHEMA_VERSION);
+  const v92UpToDate = Boolean(
+    existingV92
+    && existingV92.schema_version === SCHEMA_VERSION
+    && (!backendCacheVersion || existingV92.backend_cache_version === backendCacheVersion)
+  );
 
   if (mode === 'all' || mode === 'v92' || !v92UpToDate) {
-    await buildV92Static();
+    await buildV92Static(backendCacheVersion);
   }
   if (mode === 'all' || mode === 'daily') {
-    await buildDailyCache();
+    await buildDailyCache(backendCacheVersion);
   }
 
   console.log(`\nHoàn tất precompute V9.5e trong ${Math.round((Date.now() - START_TIME) / 1000)} giây.`);
