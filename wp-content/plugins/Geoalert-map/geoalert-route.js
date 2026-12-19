@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', function () {
   L.control.scale({ metric: true, imperial: false, position: 'bottomright' }).addTo(map);
   L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 
-  // --- CSS bổ trợ cho Pill, Icon Đỏ/Vàng, Hover tuyến và nút Google Maps ---
+  // --- CSS bổ trợ cho Pill, Icon, Bảng tóm tắt 2 khối, Hover tuyến và nút Google Maps ---
   if (!document.getElementById('geoalert-route-pill-fix-styles')) {
     var pillStyle = document.createElement('style');
     pillStyle.id = 'geoalert-route-pill-fix-styles';
@@ -212,6 +212,114 @@ document.addEventListener('DOMContentLoaded', function () {
       '  color: #854d0e;',
       '  font-size: 12px;',
       '  line-height: 1.4;',
+      '}',
+      '.gar-sec-box {',
+      '  margin-bottom: 10px;',
+      '  padding: 9px 10px;',
+      '  border-radius: 10px;',
+      '  background: #f8fafc;',
+      '  border: 1px solid #e2e8f0;',
+      '}',
+      '.gar-sec-title {',
+      '  font-size: 12px;',
+      '  font-weight: 800;',
+      '  color: #0f172a;',
+      '  text-transform: uppercase;',
+      '  letter-spacing: 0.25px;',
+      '  margin-bottom: 6px;',
+      '}',
+      '.gar-seg-list {',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  gap: 5px;',
+      '}',
+      '.gar-seg-item {',
+      '  display: flex;',
+      '  align-items: center;',
+      '  gap: 7px;',
+      '  width: 100%;',
+      '  text-align: left;',
+      '  padding: 6px 8px;',
+      '  border-radius: 8px;',
+      '  border: 1px solid #e2e8f0;',
+      '  background: #ffffff;',
+      '  font-family: inherit;',
+      '  font-size: 12px;',
+      '  font-weight: 700;',
+      '  color: #1e293b;',
+      '  cursor: pointer;',
+      '  transition: border-color 0.15s ease, background 0.15s ease;',
+      '}',
+      '.gar-seg-item:hover {',
+      '  border-color: #94a3b8;',
+      '  background: #fff7ed;',
+      '}',
+      '.gar-seg-dot {',
+      '  width: 10px;',
+      '  height: 10px;',
+      '  border-radius: 50%;',
+      '  flex-shrink: 0;',
+      '}',
+      '.gar-seg-dot.is-very-high { background: #b91c1c; }',
+      '.gar-seg-dot.is-caution { background: #f97316; }',
+      '.gar-top-list {',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  gap: 6px;',
+      '}',
+      '.gar-top-btn {',
+      '  display: flex;',
+      '  align-items: center;',
+      '  justify-content: space-between;',
+      '  gap: 8px;',
+      '  width: 100%;',
+      '  text-align: left;',
+      '  padding: 7px 9px;',
+      '  border-radius: 8px;',
+      '  border: 1.5px solid #fecaca;',
+      '  background: #ffffff;',
+      '  color: #0f172a;',
+      '  font-family: inherit;',
+      '  cursor: pointer;',
+      '  transition: border-color 0.15s ease, background 0.15s ease;',
+      '}',
+      '.gar-top-btn:hover {',
+      '  background: #fef2f2;',
+      '  border-color: #dc2626;',
+      '}',
+      '.gar-top-btn.is-active {',
+      '  background: #fef2f2;',
+      '  border-color: #b91028;',
+      '  box-shadow: 0 0 0 2px rgba(185, 16, 40, 0.14);',
+      '}',
+      '.gar-top-main {',
+      '  min-width: 0;',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  gap: 2px;',
+      '}',
+      '.gar-top-head {',
+      '  font-size: 12.5px;',
+      '  font-weight: 800;',
+      '  color: #0f172a;',
+      '}',
+      '.gar-top-sub {',
+      '  font-size: 11.5px;',
+      '  font-weight: 600;',
+      '  color: #475569;',
+      '}',
+      '.gar-top-pct {',
+      '  flex-shrink: 0;',
+      '  font-size: 12px;',
+      '  font-weight: 800;',
+      '  padding: 3px 7px;',
+      '  border-radius: 999px;',
+      '  background: #b91028;',
+      '  color: #ffffff;',
+      '}',
+      '.gar-top-pct.is-extreme {',
+      '  background: #7f1d1d;',
+      '  color: #fef08a;',
       '}'
     ].join('\n');
     document.head.appendChild(pillStyle);
@@ -676,63 +784,38 @@ document.addEventListener('DOMContentLoaded', function () {
     return { ok: true, reason: 'ok', slowRoadRatio: slowRoadRatio };
   }
 
-  // --- Tô màu đoạn đường đi qua khu vực cảnh báo Vàng & Đỏ (tối ưu cho tuyến dài) ---
+  // --- Tô màu đoạn tuyến trực tiếp từ mảng response.danger_segments (Đỏ đậm >=92% & Cam 85%-<92%) ---
   function renderColoredHazardSegments(route) {
     hazardSegmentLayerGroup.clearLayers();
-    var coords = (route && Array.isArray(route.coords)) ? route.coords : [];
-    var redAlerts = (route && Array.isArray(route.hazards)) ? route.hazards : [];
-    var yellowAlerts = (route && Array.isArray(route.yellowWarnings)) ? route.yellowWarnings : [];
-    if (coords.length < 2 || (!redAlerts.length && !yellowAlerts.length)) { return; }
+    var segments = (route && Array.isArray(route.dangerSegments)) ? route.dangerSegments : [];
+    if (!segments.length) { return; }
 
-    var degPad = (HAZARD_SEGMENT_RADIUS_M / 111320) + 0.001;
-
-    function drawForList(items, colorHex, weightPx) {
-      if (!items.length) { return; }
-      var activeSeg = [];
-      for (var i = 0; i < coords.length - 1; i++) {
-        var midLat = (coords[i][0] + coords[i + 1][0]) * 0.5;
-        var midLon = (coords[i][1] + coords[i + 1][1]) * 0.5;
-        var near = false;
-        for (var hIdx = 0; hIdx < items.length; hIdx++) {
-          var h = items[hIdx];
-          if (Math.abs(midLat - h.snapLat) > degPad || Math.abs(midLon - h.snapLon) > degPad) {
-            continue;
-          }
-          if (haversineM(midLat, midLon, h.snapLat, h.snapLon) <= HAZARD_SEGMENT_RADIUS_M) {
-            near = true;
-            break;
-          }
-        }
-
-        if (near) {
-          if (!activeSeg.length) { activeSeg.push(coords[i]); }
-          activeSeg.push(coords[i + 1]);
-        } else if (activeSeg.length >= 2) {
-          L.polyline(activeSeg, {
-            color: colorHex,
-            weight: weightPx,
-            opacity: 0.95,
-            lineJoin: 'round',
-            lineCap: 'round'
-          }).addTo(hazardSegmentLayerGroup);
-          activeSeg = [];
-        } else {
-          activeSeg = [];
-        }
-      }
-      if (activeSeg.length >= 2) {
-        L.polyline(activeSeg, {
+    function drawSegmentList(list, colorHex, weightPx, opacityVal, labelText) {
+      list.forEach(function (seg) {
+        if (!seg || !Array.isArray(seg.coords) || seg.coords.length < 2) { return; }
+        var poly = L.polyline(seg.coords, {
           color: colorHex,
           weight: weightPx,
-          opacity: 0.95,
+          opacity: opacityVal,
           lineJoin: 'round',
           lineCap: 'round'
         }).addTo(hazardSegmentLayerGroup);
-      }
+
+        var rangeTxt = (seg.startKm !== null && seg.endKm !== null)
+          ? ('Km ' + seg.startKm.toFixed(1).replace('.', ',') + ' – Km ' + seg.endKm.toFixed(1).replace('.', ','))
+          : 'Đoạn cảnh báo';
+        var lenTxt = (seg.lengthKm !== null) ? (' · dài ' + seg.lengthKm.toFixed(1).replace('.', ',') + ' km') : '';
+        var peakTxt = (seg.maxProbPct !== null) ? (' · Đỉnh ' + seg.maxProbPct.toFixed(1).replace('.', ',') + '%') : '';
+        poly.bindTooltip(labelText + ': ' + rangeTxt + lenTxt + peakTxt, { sticky: true });
+      });
     }
 
-    drawForList(yellowAlerts, '#eab308', 6.5);
-    drawForList(redAlerts, '#ef4444', 7.5);
+    // Vẽ đoạn Cam (caution: 85% - <92%) trước, đoạn Đỏ đậm (very_high: >= 92%) đè nổi lên trên
+    var cautionSegs = segments.filter(function (s) { return s.level !== 'very_high'; });
+    var veryHighSegs = segments.filter(function (s) { return s.level === 'very_high'; });
+
+    drawSegmentList(cautionSegs, '#f97316', 7, 0.96, 'Cảnh báo chú ý (85%–<92%)');
+    drawSegmentList(veryHighSegs, '#b91c1c', 8.5, 0.98, 'Nguy cơ rất cao (≥92%)');
   }
 
   // --- Điểm tổng hợp An toàn (ưu tiên số 1: Đỏ -> Vàng) + Thời gian di chuyển (ưu tiên số 2) ---
@@ -1284,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return 'Cảnh báo Cao (85% – <92%): Đoạn đường có nguy cơ sạt lở cao. Nên cân nhắc đổi sang tuyến đường thay thế hoặc giảm tốc độ, chú ý quan sát vách taluy.';
   }
 
-  function mapScanRouteItem(raw, dateStr, isYellow) {
+  function mapScanRouteItem(raw, dateStr, isYellow, fallbackRank) {
     var rawProb = (raw.prob_pct !== undefined && raw.prob_pct !== null)
       ? Number(raw.prob_pct)
       : (Number(raw.prob) <= 1.0001 ? Number(raw.prob) * 100 : Number(raw.prob));
@@ -1305,6 +1388,13 @@ document.addEventListener('DOMContentLoaded', function () {
     var snapLon = (raw.snap_lon !== undefined && raw.snap_lon !== null && !Number.isNaN(Number(raw.snap_lon)))
       ? Number(raw.snap_lon) : lon;
 
+    var rankNum = (raw.rank !== undefined && raw.rank !== null && !Number.isNaN(Number(raw.rank)))
+      ? Number(raw.rank)
+      : (fallbackRank || null);
+    var slopeEffDeg = (raw.inputs && raw.inputs.slope_eff_deg !== undefined && raw.inputs.slope_eff_deg !== null && !Number.isNaN(Number(raw.inputs.slope_eff_deg)))
+      ? Number(raw.inputs.slope_eff_deg)
+      : null;
+
     var isPriority = !isYellow && (Boolean(raw.is_priority_hotspot) || probPct >= 92);
     var isExtreme = !isYellow && probPct >= 96;
     var levelText = isYellow
@@ -1312,12 +1402,14 @@ document.addEventListener('DOMContentLoaded', function () {
       : (isExtreme ? 'Cực đoan (Lõi ưu tiên)' : (isPriority ? 'Rất cao (Lõi ưu tiên)' : 'Nguy cơ cao'));
 
     return {
+      rank: rankNum,
       lat: lat,
       lon: lon,
       snapLat: snapLat,
       snapLon: snapLon,
       routeKm: (raw.route_km !== undefined && raw.route_km !== null) ? Number(raw.route_km) : null,
       distToRouteM: (raw.dist_to_route_m !== undefined && raw.dist_to_route_m !== null) ? Math.round(Number(raw.dist_to_route_m)) : null,
+      slopeEffDeg: slopeEffDeg,
       date: dateStr,
       probPct: probPct,
       stdPct: stdPct,
@@ -1332,7 +1424,7 @@ document.addEventListener('DOMContentLoaded', function () {
     };
   }
 
-  // Quét liên tục 100% hành lang tuyến đường qua POST /api/scan-route (1 request duy nhất, có retry khi Render Cold Start)
+  // Quét liên tục 100% hành lang tuyến đường qua POST /api/scan-route (chuẩn góc nhìn tài xế)
   async function scanRouteWithBackend(coords, token, parentSignal) {
     var targetDateStr = getTargetScanDateStr();
     var currentMaxDate = getVnDateWithOffset(15);
@@ -1346,10 +1438,13 @@ document.addEventListener('DOMContentLoaded', function () {
       return {
         hazards: [],
         yellowWarnings: [],
+        dangerSegments: [],
+        maxProbPct: 0,
         hasOutOfProvince: false,
         inScopeKm: 0,
         totalRouteKm: 0,
-        scanMode: 'none'
+        scanMode: 'none',
+        maxRiskTier: 'low'
       };
     }
 
@@ -1357,6 +1452,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var midPt = pts[Math.floor(pts.length * 0.5)];
     var q3Pt = pts[Math.floor(pts.length * 0.75)];
     var cacheKey = [
+      'driver_v2',
       targetDateStr,
       pts[0].lat.toFixed(4), pts[0].lon.toFixed(4),
       q1Pt.lat.toFixed(4), q1Pt.lon.toFixed(4),
@@ -1373,11 +1469,11 @@ document.addEventListener('DOMContentLoaded', function () {
     var bodyStr = JSON.stringify({
       date: targetDateStr,
       points: pts,
-      corridor_m: 150,
-      nms_m: 600,
-      min_prob: 0.85,
-      max_alerts: 25,
-      max_yellow: 15,
+      corridor_m: 75,
+      nms_m: 2500,
+      min_prob: 0.92,
+      max_alerts: 6,
+      max_yellow: 0,
       gap_min_km: 1.0,
       gee_gap_mode: 'smart',
       enable_gee_fallback: true
@@ -1442,15 +1538,16 @@ document.addEventListener('DOMContentLoaded', function () {
       throw new Error(errMsg);
     }
 
-    var redList = (Array.isArray(data.alerts) ? data.alerts : []).map(function (it) {
-      return mapScanRouteItem(it, targetDateStr, false);
+    var redList = (Array.isArray(data.alerts) ? data.alerts : []).map(function (it, idx) {
+      return mapScanRouteItem(it, targetDateStr, false, idx + 1);
     });
-    var yellowList = (Array.isArray(data.yellow_warnings) ? data.yellow_warnings : []).map(function (it) {
-      return mapScanRouteItem(it, targetDateStr, true);
+    var yellowList = (Array.isArray(data.yellow_warnings) ? data.yellow_warnings : []).map(function (it, idx) {
+      return mapScanRouteItem(it, targetDateStr, true, idx + 1);
     });
 
+    // Giữ đúng thứ tự xếp hạng từ nguy hiểm nhất xuống thấp nhất (rank 1, 2, 3...)
     redList.sort(function (a, b) {
-      if (a.routeKm !== null && b.routeKm !== null) { return a.routeKm - b.routeKm; }
+      if (a.rank !== null && b.rank !== null && a.rank !== b.rank) { return a.rank - b.rank; }
       return b.probPct - a.probPct;
     });
     yellowList.sort(function (a, b) {
@@ -1458,9 +1555,29 @@ document.addEventListener('DOMContentLoaded', function () {
       return b.probPct - a.probPct;
     });
 
+    var dangerSegments = (Array.isArray(data.danger_segments) ? data.danger_segments : []).map(function (seg) {
+      var segCoords = Array.isArray(seg && seg.coords) ? seg.coords : [];
+      return {
+        coords: segCoords,
+        startKm: (seg && seg.start_km !== undefined && seg.start_km !== null) ? Number(seg.start_km) : null,
+        endKm: (seg && seg.end_km !== undefined && seg.end_km !== null) ? Number(seg.end_km) : null,
+        lengthKm: (seg && seg.length_km !== undefined && seg.length_km !== null) ? Number(seg.length_km) : null,
+        maxProbPct: (seg && seg.max_prob_pct !== undefined && seg.max_prob_pct !== null) ? Number(seg.max_prob_pct) : null,
+        level: (seg && seg.level) ? String(seg.level) : 'caution'
+      };
+    }).filter(function (seg) { return seg.coords.length >= 2; });
+
+    var maxProbPct = (data.max_prob_pct !== undefined && data.max_prob_pct !== null && !Number.isNaN(Number(data.max_prob_pct)))
+      ? Number(data.max_prob_pct)
+      : ((data.max_prob !== undefined && data.max_prob !== null && !Number.isNaN(Number(data.max_prob)))
+        ? (Number(data.max_prob) <= 1.0001 ? Number(data.max_prob) * 100 : Number(data.max_prob))
+        : 0);
+
     var result = {
       hazards: redList,
       yellowWarnings: yellowList,
+      dangerSegments: dangerSegments,
+      maxProbPct: maxProbPct,
       hasOutOfProvince: Boolean(data.has_out_of_scope),
       inScopeKm: (data.in_scope_km !== undefined && data.in_scope_km !== null) ? Number(data.in_scope_km) : null,
       totalRouteKm: (data.total_route_km !== undefined && data.total_route_km !== null) ? Number(data.total_route_km) : null,
@@ -1662,6 +1779,12 @@ document.addEventListener('DOMContentLoaded', function () {
     return p;
   }
 
+  function formatPctCompact(val) {
+    var n = Number(val);
+    if (val === undefined || val === null || Number.isNaN(n)) { return '-'; }
+    return n.toFixed(1).replace(/\.0$/, '').replace('.', ',') + '%';
+  }
+
   function formatRouteKmTag(h) {
     var parts = [];
     if (h.routeKm !== null && h.routeKm !== undefined) {
@@ -1671,6 +1794,66 @@ document.addEventListener('DOMContentLoaded', function () {
       parts.push('cách taluy ' + h.distToRouteM + ' m');
     }
     return parts.join(' · ');
+  }
+
+  // Luôn tính tiêu đề mức nguy cơ theo ĐỈNH NGUY HIỂM CAO NHẤT của cả tuyến (max_prob_pct & max_risk_tier)
+  function getRoutePeakRiskInfo(route) {
+    var tier = String((route && route.maxRiskTier) || '').toLowerCase();
+    var peak = (route && route.maxProbPct !== undefined && route.maxProbPct !== null && !Number.isNaN(Number(route.maxProbPct)))
+      ? Number(route.maxProbPct)
+      : 0;
+    if (peak <= 0 && route) {
+      if (Array.isArray(route.hazards) && route.hazards.length) {
+        peak = Math.max.apply(null, route.hazards.map(function (h) { return Number(h.probPct) || 0; }));
+      }
+      if (Array.isArray(route.dangerSegments) && route.dangerSegments.length) {
+        var segPeak = Math.max.apply(null, route.dangerSegments.map(function (s) { return Number(s.maxProbPct) || 0; }));
+        if (segPeak > peak) { peak = segPeak; }
+      }
+    }
+
+    var peakStr = peak > 0 ? formatPctCompact(peak) : '';
+    if (peak >= 92 || tier === 'red_core' || tier === 'very_high') {
+      return {
+        level: 'very_high',
+        peakPct: peak,
+        badgeCls: 'is-priority',
+        recCls: '',
+        labelShort: 'NGUY CƠ RẤT CAO',
+        title: 'NGUY CƠ RẤT CAO' + (peakStr ? (' — Đỉnh ' + peakStr) : '')
+      };
+    }
+    if (peak >= 85 || tier === 'red' || tier === 'high' || tier === 'caution') {
+      return {
+        level: 'high',
+        peakPct: peak,
+        badgeCls: 'is-high',
+        recCls: ' is-high',
+        labelShort: 'NGUY CƠ CAO',
+        title: 'NGUY CƠ CAO' + (peakStr ? (' — Đỉnh ' + peakStr) : '')
+      };
+    }
+    return {
+      level: 'low',
+      peakPct: peak,
+      badgeCls: 'is-safe',
+      recCls: ' is-safe',
+      labelShort: 'KHÔNG CÓ CẢNH BÁO CAO',
+      title: 'KHÔNG CÓ CẢNH BÁO CAO'
+    };
+  }
+
+  function getTopDangerSegments(route, limit) {
+    var segs = (route && Array.isArray(route.dangerSegments)) ? route.dangerSegments.slice() : [];
+    segs.sort(function (a, b) {
+      var aVery = a.level === 'very_high' ? 1 : 0;
+      var bVery = b.level === 'very_high' ? 1 : 0;
+      if (aVery !== bVery) { return bVery - aVery; }
+      var pDiff = (Number(b.maxProbPct) || 0) - (Number(a.maxProbPct) || 0);
+      if (Math.abs(pDiff) > 0.05) { return pDiff; }
+      return (Number(b.lengthKm) || 0) - (Number(a.lengthKm) || 0);
+    });
+    return segs.slice(0, limit || 3);
   }
 
   function applyRouteHoverHighlight(hoveredIdx) {
@@ -1819,42 +2002,10 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     });
 
-    // Tô màu đoạn đường qua vùng cảnh báo Vàng & Đỏ
+    // Tô màu các đoạn tuyến nguy hiểm trực tiếp từ response.danger_segments (Đỏ đậm & Cam)
     renderColoredHazardSegments(active);
 
-    // Tầng cảnh báo Vàng (55% - <85%) bám tim đường theo (snapLat, snapLon)
-    (active.yellowWarnings || []).forEach(function (yItem, yIdx) {
-      var yHtml = '<div class="gar-yellow-wrap">'
-        + '<svg class="gar-yellow-svg" viewBox="0 0 26 24" width="24" height="22" xmlns="http://www.w3.org/2000/svg">'
-        + '  <path d="M13 2 L24 22 L2 22 Z" fill="#eab308" stroke="#713f12" stroke-width="2" stroke-linejoin="round"/>'
-        + '  <rect x="11.9" y="8.5" width="2.2" height="6.2" rx="1" fill="#1c1917"/>'
-        + '  <circle cx="13" cy="17.8" r="1.3" fill="#1c1917"/>'
-        + '</svg>'
-        + '</div>';
-
-      var yIcon = L.divIcon({
-        className: 'gar-route-pill-wrap',
-        html: yHtml,
-        iconSize: [24, 22],
-        iconAnchor: [12, 20]
-      });
-
-      var kmTag = formatRouteKmTag(yItem);
-      var ym = L.marker([yItem.snapLat, yItem.snapLon], { icon: yIcon, zIndexOffset: 500 });
-      ym.bindTooltip(
-        'Chú ý quan sát (' + formatHazardProb(yItem) + ')' + (kmTag ? (' · ' + kmTag) : '') + ' — Bấm xem chi tiết',
-        { direction: 'top' }
-      );
-      ym.on('click', function (ev) {
-        L.DomEvent.stopPropagation(ev);
-        state.selectedYellowIdx = yIdx;
-        map.panTo([yItem.snapLat, yItem.snapLon]);
-        renderYellowDetailPanel(active, yIdx);
-      });
-      ym.addTo(yellowWarningLayerGroup);
-    });
-
-    // Tầng cảnh báo Đỏ (>= 85%) bám sát tim đường theo (snapLat, snapLon), nổi trên tầng Vàng
+    // Chỉ cắm marker tam giác Đỏ cho 3-6 điểm xung yếu nhất trong response.alerts (không cắm tam giác Vàng)
     (active.hazards || []).forEach(function (h, hIdx) {
       var triColor = h.isExtreme ? '#7f1d1d' : (h.isPriority ? '#8f0d14' : '#dc2626');
       var strokeColor = h.isExtreme ? '#fde047' : '#ffffff';
@@ -1875,16 +2026,20 @@ document.addEventListener('DOMContentLoaded', function () {
         iconAnchor: [15, 24]
       });
 
+      var rankLabel = '#' + (h.rank || (hIdx + 1));
       var kmTag = formatRouteKmTag(h);
-      var m = L.marker([h.snapLat, h.snapLon], { icon: triIcon, zIndexOffset: h.isExtreme ? 900 : 750 });
+      var m = L.marker([h.snapLat, h.snapLon], {
+        icon: triIcon,
+        zIndexOffset: (h.isExtreme ? 900 : 750) - hIdx
+      });
       m.bindTooltip(
-        h.levelText + ' (' + formatHazardProb(h) + ')' + (kmTag ? (' · ' + kmTag) : '') + ' — Bấm xem nguyên nhân',
+        rankLabel + ' · ' + h.levelText + ' (' + formatHazardProb(h) + ')' + (kmTag ? (' · ' + kmTag) : '') + ' — Bấm xem nguyên nhân',
         { direction: 'top' }
       );
       m.on('click', function (ev) {
         L.DomEvent.stopPropagation(ev);
         state.selectedHazardIdx = hIdx;
-        map.panTo([h.snapLat, h.snapLon]);
+        map.flyTo([h.lat, h.lon], Math.max(map.getZoom(), 16), { duration: 0.6 });
         if (state.compareMode) {
           renderComparePanel();
         } else {
@@ -1914,15 +2069,17 @@ document.addEventListener('DOMContentLoaded', function () {
       diffHtml = '<div class="gar-least-risk-box">✅ <strong>Tối ưu thời gian &amp; an toàn:</strong> Chênh lệch so với tuyến cũ <strong>' + escapeHtml(timeTxt) + '</strong> (' + escapeHtml(distTxt) + '), tránh hoàn toàn khu vực cảnh báo đỏ và không đi vào nhánh cụt.</div>';
     }
 
-    var yellowCount = (route.yellowWarnings || []).length;
-    var yellowNoteHtml = yellowCount > 0
-      ? '<div class="gar-yellow-note-bar">⚠️ Tuyến không có cảnh báo Đỏ (≥ 85%), nhưng có <strong>' + yellowCount + ' điểm cảnh báo Vàng (55% – &lt;85%)</strong>. <button type="button" id="gar-open-yellow-btn" style="border:none;background:none;color:#b45309;font-weight:800;text-decoration:underline;cursor:pointer;padding:0;font-family:inherit;">Xem chi tiết các điểm vàng</button></div>'
-      : '';
+    var peakInfo = getRoutePeakRiskInfo(route);
+    var hasCautionSeg = Array.isArray(route.dangerSegments) && route.dangerSegments.length > 0;
+    if (hasCautionSeg) {
+      renderHazardDetailPanel(route, 0, diffHtml);
+      return;
+    }
 
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
       '  <div>',
-      '    <span class="gar-badge ' + (yellowCount > 0 ? 'is-yellow' : 'is-safe') + '">' + (isRerouted ? (yellowCount > 0 ? 'ĐÃ ĐỔI TUYẾN (CÒN CHÚ Ý VÀNG)' : 'ĐÃ ĐỔI TUYẾN AN TOÀN &amp; TỐI ƯU') : (yellowCount > 0 ? 'CHÚ Ý QUAN SÁT (CẢNH BÁO VÀNG)' : 'KHÔNG CÓ CẢNH BÁO CAO')) + '</span>',
+      '    <span class="gar-badge is-safe">' + (isRerouted ? 'ĐÃ ĐỔI TUYẾN AN TOÀN &amp; TỐI ƯU' : peakInfo.title) + '</span>',
       '    <div style="font-weight:800;font-size:14px;color:#0f172a;margin-top:5px;">' + escapeHtml(route.label) + '</div>',
       '  </div>',
       '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
@@ -1932,205 +2089,172 @@ document.addEventListener('DOMContentLoaded', function () {
       '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
       '</div>',
       diffHtml,
-      yellowNoteHtml,
       buildOutOfProvinceNoticeHtml(route),
-      '<div class="gar-rec-box ' + (yellowCount > 0 ? 'is-yellow' : 'is-safe') + '">',
-      yellowCount > 0
-        ? 'Không ghi nhận điểm cảnh báo Đỏ (≥ 85%), nhưng tuyến có đoạn địa hình dốc đạt mức cảnh báo Vàng (55% – <85%). Hãy giảm tốc độ và chú ý quan sát vách taluy khi di chuyển.'
-        : (isRerouted
-          ? 'Đã chuyển sang tuyến đường hợp lệ, tối ưu thời gian nhất tránh khu vực có cảnh báo sạt lở cao. Quét liên tục 100% tuyến mới không ghi nhận điểm nguy cơ cao (≥ 85%).'
-          : 'Quét liên tục dọc tuyến không ghi nhận điểm dự báo sạt lở đạt ngưỡng cảnh báo (≥ 55%) ở thời điểm hiện tại. Vui lòng vẫn quan sát thực tế khi lưu thông qua đèo dốc.'),
+      '<div class="gar-rec-box is-safe">',
+      isRerouted
+        ? 'Đã chuyển sang tuyến đường hợp lệ, tối ưu thời gian nhất tránh khu vực có cảnh báo sạt lở cao. Quét liên tục 100% tuyến mới không ghi nhận đoạn nguy cơ cao (≥ 85%).'
+        : 'Quét liên tục dọc tuyến không ghi nhận cung đường hay điểm xung yếu đạt ngưỡng cảnh báo cao (≥ 85%) ở thời điểm hiện tại. Vui lòng vẫn quan sát thực tế khi lưu thông qua đèo dốc.',
       '</div>',
-      buildGoogleMapsLinkHtml(route, yellowCount > 0 ? '🗺️ Mở lộ trình trên Google Maps' : '🗺️ Mở lộ trình an toàn trên Google Maps')
+      buildGoogleMapsLinkHtml(route, '🗺️ Mở lộ trình an toàn trên Google Maps')
     ].join('');
     infoCard.classList.add('is-open');
     bindCloseBtn();
-
-    var openYellowBtn = document.getElementById('gar-open-yellow-btn');
-    if (openYellowBtn) {
-      openYellowBtn.addEventListener('click', function () {
-        state.selectedYellowIdx = 0;
-        renderYellowDetailPanel(route, 0);
-      });
-    }
   }
 
-  function renderYellowDetailPanel(route, yellowIdx) {
-    var yellows = route.yellowWarnings || [];
-    if (!yellows.length) {
-      if ((route.hazards || []).length) {
-        renderHazardDetailPanel(route, 0);
-      } else {
-        renderSafePanel(route, false);
-      }
+  // Bảng tóm tắt chuẩn góc nhìn tài xế: Tiêu đề theo ĐỈNH CAO NHẤT + 2 khối (Cung đường nguy hiểm & Top điểm xung yếu nhất)
+  function renderHazardDetailPanel(route, hazardIdx, extraBannerHtml) {
+    var hazards = route.hazards || [];
+    var topSegments = getTopDangerSegments(route, 3);
+    var peakInfo = getRoutePeakRiskInfo(route);
+
+    if (!hazards.length && !topSegments.length) {
+      renderSafePanel(route, false);
       return;
     }
 
-    var y = yellows[yellowIdx] || yellows[0];
-    var redCount = (route.hazards || []).length;
+    var safeIdx = (hazardIdx >= 0 && hazardIdx < hazards.length) ? hazardIdx : 0;
+    var h = hazards[safeIdx] || null;
 
-    var tabsHtml = '';
-    if (yellows.length > 1) {
-      tabsHtml = '<div class="gar-hazard-tabs">' + yellows.map(function (item, i) {
-        var kmLbl = (item.routeKm !== null && item.routeKm !== undefined) ? ('Km ' + item.routeKm.toFixed(1).replace('.', ',')) : ('Điểm #' + (i + 1));
-        return '<button type="button" class="gar-hazard-tab is-yellow' + (i === yellowIdx ? ' is-active' : '') + '" data-yidx="' + i + '">'
-          + escapeHtml(kmLbl) + ' (' + item.probPct.toFixed(0) + '%)</button>';
-      }).join('') + '</div>';
+    // Khối 1 — Cung đường nguy hiểm (1–3 dòng từ danger_segments)
+    var block1Html = '';
+    if (topSegments.length > 0) {
+      var segRows = topSegments.map(function (seg, sIdx) {
+        var dotCls = seg.level === 'very_high' ? 'is-very-high' : 'is-caution';
+        var rangeTxt = (seg.startKm !== null && seg.endKm !== null)
+          ? ('Km ' + seg.startKm.toFixed(1).replace('.', ',') + ' – Km ' + seg.endKm.toFixed(1).replace('.', ','))
+          : ('Đoạn #' + (sIdx + 1));
+        var lenTxt = (seg.lengthKm !== null) ? (' · dài ' + seg.lengthKm.toFixed(1).replace('.', ',') + ' km') : '';
+        var peakTxt = (seg.maxProbPct !== null) ? (' · Đỉnh ' + formatPctCompact(seg.maxProbPct)) : '';
+        return '<button type="button" class="gar-seg-item" data-sidx="' + sIdx + '">'
+          + '<span class="gar-seg-dot ' + dotCls + '"></span>'
+          + '<span>' + escapeHtml(rangeTxt + lenTxt + peakTxt) + '</span>'
+          + '</button>';
+      }).join('');
+
+      block1Html = [
+        '<div class="gar-sec-box">',
+        '  <div class="gar-sec-title">1. Cung đường nguy hiểm (' + topSegments.length + ')</div>',
+        '  <div class="gar-seg-list">' + segRows + '</div>',
+        '</div>'
+      ].join('');
     }
 
-    var chipsHtml = (y.factors || []).map(function (f) {
-      var val = (f.value !== undefined && f.value !== null) ? (': ' + f.value + (f.unit || '')) : '';
-      return '<span class="gar-factor-chip">' + escapeHtml(f.label) + escapeHtml(val) + '</span>';
-    }).join('');
+    // Khối 2 — Top điểm xung yếu nhất (3–6 nút từ response.alerts, xếp sẵn theo rank giảm dần)
+    var block2Html = '';
+    if (hazards.length > 0) {
+      var ptButtons = hazards.map(function (item, i) {
+        var rankNum = item.rank || (i + 1);
+        var kmTxt = (item.routeKm !== null && item.routeKm !== undefined)
+          ? ('Km ' + item.routeKm.toFixed(1).replace('.', ','))
+          : ('Điểm #' + rankNum);
+        var subParts = [];
+        if (item.slopeEffDeg !== null && item.slopeEffDeg !== undefined) {
+          subParts.push('Dốc ' + item.slopeEffDeg.toFixed(1).replace('.', ',') + '°');
+        }
+        if (item.distToRouteM !== null && item.distToRouteM !== undefined) {
+          subParts.push('cách mép đường ' + item.distToRouteM + ' m');
+        }
+        var subLine = subParts.length ? subParts.join(' · ') : (item.lat.toFixed(4) + ', ' + item.lon.toFixed(4));
+        return '<button type="button" class="gar-top-btn' + (i === safeIdx ? ' is-active' : '') + '" data-hidx="' + i + '">'
+          + '  <span class="gar-top-main">'
+          + '    <span class="gar-top-head">#' + rankNum + ' · ' + escapeHtml(kmTxt) + '</span>'
+          + '    <span class="gar-top-sub">' + escapeHtml(subLine) + '</span>'
+          + '  </span>'
+          + '  <span class="gar-top-pct' + (item.isExtreme ? ' is-extreme' : '') + '">' + escapeHtml(formatPctCompact(item.probPct)) + '</span>'
+          + '</button>';
+      }).join('');
 
-    var kmMetaHtml = (y.routeKm !== null && y.routeKm !== undefined)
-      ? '<span>Vị trí tuyến: <strong>Km ' + y.routeKm.toFixed(1).replace('.', ',') + '</strong></span>' : '';
-    var distTaluyHtml = (y.distToRouteM !== null && y.distToRouteM !== undefined)
-      ? '<span>Cách vách taluy: <strong>' + y.distToRouteM + ' m</strong></span>' : '';
+      block2Html = [
+        '<div class="gar-sec-box">',
+        '  <div class="gar-sec-title">2. Top điểm xung yếu nhất (' + hazards.length + ')</div>',
+        '  <div class="gar-top-list">' + ptButtons + '</div>',
+        '</div>'
+      ].join('');
+    } else {
+      block2Html = [
+        '<div class="gar-sec-box">',
+        '  <div class="gar-sec-title">2. Top điểm xung yếu nhất</div>',
+        '  <div style="font-size:12px;color:#475569;line-height:1.45;">Không có điểm lõi ≥ 92% sát mép đường; chỉ có cung đường mức chú ý (85%–&lt;92%, tô màu Cam).</div>',
+        '</div>'
+      ].join('');
+    }
 
-    var actionHtml = redCount > 0
-      ? '<div class="gar-decision-row"><button type="button" class="gar-btn-continue" id="gar-back-red">Xem ' + redCount + ' cảnh báo Đỏ</button><button type="button" class="gar-btn-reroute" id="gar-btn-reroute">Đổi tuyến đường</button></div>'
+    // Chi tiết gọn cho điểm đang chọn
+    var detailBoxHtml = '';
+    if (h) {
+      var chipsHtml = (h.factors || []).map(function (f) {
+        var val = (f.value !== undefined && f.value !== null) ? (': ' + f.value + (f.unit || '')) : '';
+        return '<span class="gar-factor-chip">' + escapeHtml(f.label) + escapeHtml(val) + '</span>';
+      }).join('');
+      var rankLbl = '#' + (h.rank || (safeIdx + 1));
+      var distTxt = (h.distToRouteM !== null && h.distToRouteM !== undefined) ? (' · cách mép đường ' + h.distToRouteM + ' m') : '';
+      detailBoxHtml = [
+        '<div class="gar-why-box">',
+        '  <div class="gar-why-title">Chi tiết điểm ' + rankLbl + ' (' + escapeHtml(formatHazardProb(h)) + escapeHtml(distTxt) + ')</div>',
+        '  <p class="gar-why-text">' + escapeHtml(h.whySimple) + '</p>',
+        (chipsHtml ? ('  <div class="gar-factor-chips">' + chipsHtml + '</div>') : ''),
+        '</div>'
+      ].join('');
+    }
+
+    var recText = h
+      ? h.recommendation
+      : 'Tuyến có đoạn đường mức nguy cơ cao (85%–<92%, tô màu Cam). Tài xế cần giảm tốc độ, giữ khoảng cách và quan sát kỹ vách taluy khi qua cung đường này.';
+
+    var actionsHtml = hazards.length > 0
+      ? '<div class="gar-decision-row"><button type="button" class="gar-btn-continue" id="gar-btn-continue">Tiếp tục đi</button><button type="button" class="gar-btn-reroute" id="gar-btn-reroute">Đổi tuyến đường</button></div>'
       : buildGoogleMapsLinkHtml(route, '🗺️ Mở lộ trình trên Google Maps');
 
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
       '  <div>',
-      '    <span class="gar-badge is-yellow">CẢNH BÁO VÀNG (CHÚ Ý QUAN SÁT) — ' + escapeHtml(formatHazardProb(y)) + '</span>',
-      '    <div style="font-weight:800;font-size:14px;color:#0f172a;margin-top:5px;">Phát hiện ' + yellows.length + ' điểm chú ý quan sát (55% – &lt;85%)</div>',
+      '    <span class="gar-badge ' + peakInfo.badgeCls + '">' + escapeHtml(peakInfo.title) + '</span>',
+      '    <div style="font-weight:800;font-size:13.5px;color:#0f172a;margin-top:5px;">' + escapeHtml(route.label) + '</div>',
       '  </div>',
       '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
       '</div>',
       '<div class="gar-route-meta">',
       '  <span>Quãng đường: <strong>' + formatDistance(route.distanceM) + '</strong></span>',
       '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
-      kmMetaHtml,
-      distTaluyHtml,
-      '  <span>Tọa độ taluy: <strong>' + y.lat.toFixed(4) + ', ' + y.lon.toFixed(4) + '</strong></span>',
       '</div>',
-      tabsHtml,
+      (extraBannerHtml || ''),
       buildOutOfProvinceNoticeHtml(route),
-      '<div class="gar-rec-box is-yellow">' + escapeHtml(y.recommendation) + '</div>',
-      '<div class="gar-why-box">',
-      '  <div class="gar-why-title">Thông số tại vách taluy gần tuyến</div>',
-      '  <p class="gar-why-text">' + escapeHtml(y.whySimple) + '</p>',
-      (chipsHtml ? ('  <div class="gar-factor-chips">' + chipsHtml + '</div>') : ''),
-      '</div>',
-      actionHtml
+      block1Html,
+      block2Html,
+      detailBoxHtml,
+      '<div class="gar-rec-box' + peakInfo.recCls + '">' + escapeHtml(recText) + '</div>',
+      actionsHtml
     ].join('');
 
     infoCard.classList.add('is-open');
     bindCloseBtn();
 
-    infoCard.querySelectorAll('.gar-hazard-tab[data-yidx]').forEach(function (tabBtn) {
-      tabBtn.addEventListener('click', function () {
-        var i = parseInt(tabBtn.getAttribute('data-yidx'), 10);
-        state.selectedYellowIdx = i;
-        map.panTo([yellows[i].snapLat, yellows[i].snapLon]);
-        renderYellowDetailPanel(route, i);
+    // Bấm vào dòng cung đường nguy hiểm -> zoom vừa cung đường đó
+    infoCard.querySelectorAll('.gar-seg-item[data-sidx]').forEach(function (segBtn) {
+      segBtn.addEventListener('click', function () {
+        var sIdx = parseInt(segBtn.getAttribute('data-sidx'), 10);
+        var seg = topSegments[sIdx];
+        if (!seg || !Array.isArray(seg.coords) || seg.coords.length < 2) { return; }
+        var isMobile = window.innerWidth <= 768;
+        map.fitBounds(L.latLngBounds(seg.coords), {
+          paddingTopLeft: isMobile ? [24, 24] : [415, 40],
+          paddingBottomRight: isMobile ? [24, 24] : [40, 40],
+          maxZoom: 15
+        });
       });
     });
 
-    var backRedBtn = document.getElementById('gar-back-red');
-    if (backRedBtn) {
-      backRedBtn.addEventListener('click', function () {
-        renderHazardDetailPanel(route, state.selectedHazardIdx || 0);
-      });
-    }
-
-    var btnReroute = document.getElementById('gar-btn-reroute');
-    if (btnReroute) {
-      btnReroute.addEventListener('click', handleRerouteClick);
-    }
-  }
-
-  function renderHazardDetailPanel(route, hazardIdx) {
-    var hazards = route.hazards || [];
-    if (!hazards.length) {
-      if ((route.yellowWarnings || []).length) {
-        renderYellowDetailPanel(route, 0);
-      } else {
-        renderSafePanel(route, false);
-      }
-      return;
-    }
-
-    var h = hazards[hazardIdx] || hazards[0];
-    var badgeCls = h.isPriority ? 'is-priority' : 'is-high';
-    var recCls = h.isPriority ? '' : ' is-high';
-
-    var tabsHtml = '';
-    if (hazards.length > 1) {
-      tabsHtml = '<div class="gar-hazard-tabs">' + hazards.map(function (item, i) {
-        var kmLbl = (item.routeKm !== null && item.routeKm !== undefined) ? ('Km ' + item.routeKm.toFixed(1).replace('.', ',')) : ('Điểm #' + (i + 1));
-        return '<button type="button" class="gar-hazard-tab' + (i === hazardIdx ? ' is-active' : '') + '" data-hidx="' + i + '">'
-          + escapeHtml(kmLbl) + ' (' + item.probPct.toFixed(0) + '%)</button>';
-      }).join('') + '</div>';
-    }
-
-    var yellowCount = (route.yellowWarnings || []).length;
-    var yellowBarHtml = yellowCount > 0
-      ? '<div class="gar-yellow-note-bar">⚠️ Tuyến còn <strong>' + yellowCount + ' điểm cảnh báo Vàng (55% – &lt;85%)</strong>. <button type="button" id="gar-view-yellows" style="border:none;background:none;color:#b45309;font-weight:800;text-decoration:underline;cursor:pointer;padding:0;font-family:inherit;">Xem các điểm vàng</button></div>'
-      : '';
-
-    var chipsHtml = (h.factors || []).map(function (f) {
-      var val = (f.value !== undefined && f.value !== null) ? (': ' + f.value + (f.unit || '')) : '';
-      return '<span class="gar-factor-chip">' + escapeHtml(f.label) + escapeHtml(val) + '</span>';
-    }).join('');
-
-    var kmMetaHtml = (h.routeKm !== null && h.routeKm !== undefined)
-      ? '<span>Vị trí tuyến: <strong>Km ' + h.routeKm.toFixed(1).replace('.', ',') + '</strong></span>' : '';
-    var distTaluyHtml = (h.distToRouteM !== null && h.distToRouteM !== undefined)
-      ? '<span>Cách vách taluy: <strong>' + h.distToRouteM + ' m</strong></span>' : '';
-
-    infoCard.innerHTML = [
-      '<div class="gar-info-head">',
-      '  <div>',
-      '    <span class="gar-badge ' + badgeCls + '">' + escapeHtml(h.levelText.toUpperCase()) + ' — ' + escapeHtml(formatHazardProb(h)) + '</span>',
-      '    <div style="font-weight:800;font-size:14px;color:#0f172a;margin-top:5px;">Phát hiện ' + hazards.length + ' điểm cảnh báo Đỏ dọc tuyến</div>',
-      '  </div>',
-      '  <button type="button" class="gar-close-panel" id="gar-close-info" title="Đóng">✕</button>',
-      '</div>',
-      '<div class="gar-route-meta">',
-      '  <span>Quãng đường: <strong>' + formatDistance(route.distanceM) + '</strong></span>',
-      '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
-      kmMetaHtml,
-      distTaluyHtml,
-      '  <span>Tọa độ taluy: <strong>' + h.lat.toFixed(4) + ', ' + h.lon.toFixed(4) + '</strong></span>',
-      '</div>',
-      tabsHtml,
-      yellowBarHtml,
-      buildOutOfProvinceNoticeHtml(route),
-      '<div class="gar-rec-box' + recCls + '">' + escapeHtml(h.recommendation) + '</div>',
-      '<div class="gar-why-box">',
-      '  <div class="gar-why-title">Vì sao có mức dự báo này?</div>',
-      '  <p class="gar-why-text">' + escapeHtml(h.whySimple) + '</p>',
-      (chipsHtml ? ('  <div class="gar-factor-chips">' + chipsHtml + '</div>') : ''),
-      '</div>',
-      '<div class="gar-decision-row">',
-      '  <button type="button" class="gar-btn-continue" id="gar-btn-continue">Tiếp tục đi</button>',
-      '  <button type="button" class="gar-btn-reroute" id="gar-btn-reroute">Đổi tuyến đường</button>',
-      '</div>'
-    ].join('');
-
-    infoCard.classList.add('is-open');
-    bindCloseBtn();
-
-    infoCard.querySelectorAll('.gar-hazard-tab[data-hidx]').forEach(function (tabBtn) {
-      tabBtn.addEventListener('click', function () {
-        var i = parseInt(tabBtn.getAttribute('data-hidx'), 10);
+    // Bấm vào nút điểm xung yếu -> zoom thẳng tới vách taluy
+    infoCard.querySelectorAll('.gar-top-btn[data-hidx]').forEach(function (ptBtn) {
+      ptBtn.addEventListener('click', function () {
+        var i = parseInt(ptBtn.getAttribute('data-hidx'), 10);
+        var target = hazards[i];
+        if (!target) { return; }
         state.selectedHazardIdx = i;
-        map.panTo([hazards[i].snapLat, hazards[i].snapLon]);
-        renderHazardDetailPanel(route, i);
+        map.flyTo([target.lat, target.lon], 16, { duration: 0.6 });
+        renderHazardDetailPanel(route, i, extraBannerHtml);
       });
     });
-
-    var viewYellowsBtn = document.getElementById('gar-view-yellows');
-    if (viewYellowsBtn) {
-      viewYellowsBtn.addEventListener('click', function () {
-        state.selectedYellowIdx = 0;
-        renderYellowDetailPanel(route, 0);
-      });
-    }
 
     var btnContinue = document.getElementById('gar-btn-continue');
     if (btnContinue) {
@@ -2145,7 +2269,7 @@ document.addEventListener('DOMContentLoaded', function () {
           '  <span>Thời gian: <strong>' + formatDuration(route.durationS) + '</strong></span>',
           '</div>',
           buildOutOfProvinceNoticeHtml(route),
-          '<p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">Bấm vào bất kỳ icon tam giác cảnh báo Đỏ hoặc Vàng nào trên bản đồ để mở lại chi tiết hoặc đổi tuyến đường.</p>',
+          '<p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">Bấm vào bất kỳ icon tam giác cảnh báo Đỏ nào trên bản đồ để mở lại danh sách điểm xung yếu hoặc đổi tuyến đường.</p>',
           buildConfirmGoogleMapsBtnHtml(state.activeRouteIdx, '✅ Chấp nhận lộ trình này & mở Google Maps')
         ].join('');
         bindCloseBtn();
@@ -2198,17 +2322,15 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    var h1Top = (r1.hazards || []).slice().sort(function (a, b) { return b.probPct - a.probPct; })[0] || null;
-    var h2Top = (r2.hazards || []).slice().sort(function (a, b) { return b.probPct - a.probPct; })[0] || null;
+    var r1Peak = getRoutePeakRiskInfo(r1);
+    var r2Peak = getRoutePeakRiskInfo(r2);
+    var h1Top = (r1.hazards || [])[0] || null;
+    var h2Top = (r2.hazards || [])[0] || null;
     var chosenRoute = state.routes[state.activeRouteIdx] || r1;
     var chosenLabel = state.activeRouteIdx === 0 ? 'Tuyến 1' : 'Tuyến 2';
 
-    var r1Badge = h1Top
-      ? '<span class="gar-badge ' + (h1Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h1Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h1Top)) + '</span>'
-      : '<span class="gar-badge is-safe">Không có điểm Đỏ</span>';
-    var r2Badge = h2Top
-      ? '<span class="gar-badge ' + (h2Top.isPriority ? 'is-priority' : 'is-high') + '">' + escapeHtml(h2Top.levelText) + ' · ' + escapeHtml(formatHazardProb(h2Top)) + '</span>'
-      : '<span class="gar-badge is-safe">Không có điểm Đỏ</span>';
+    var r1Badge = '<span class="gar-badge ' + r1Peak.badgeCls + '">' + escapeHtml(r1Peak.title) + '</span>';
+    var r2Badge = '<span class="gar-badge ' + r2Peak.badgeCls + '">' + escapeHtml(r2Peak.title) + '</span>';
 
     infoCard.innerHTML = [
       '<div class="gar-info-head">',
@@ -2226,14 +2348,14 @@ document.addEventListener('DOMContentLoaded', function () {
       '    <div class="gar-compare-title">Tuyến 1 (Chính)' + (leastRiskIdx === 0 ? ' · Tối ưu hơn' : '') + '</div>',
       '    <div><strong>' + formatDuration(r1.durationS) + '</strong> · ' + formatDistance(r1.distanceM) + '</div>',
       '    <div>' + r1Badge + '</div>',
-      '    <div style="font-size:11.5px;color:#64748b;">Đỏ: <strong>' + (r1.hazards || []).length + '</strong> · Vàng: <strong>' + (r1.yellowWarnings || []).length + '</strong></div>',
+      '    <div style="font-size:11.5px;color:#64748b;">Điểm xung yếu: <strong>' + (r1.hazards || []).length + '</strong> · Đoạn cảnh báo: <strong>' + (r1.dangerSegments || []).length + '</strong></div>',
       '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h1Top ? h1Top.whySimple : 'Chưa ghi nhận điểm đỏ.') + '</div>',
       '  </div>',
       '  <div class="gar-compare-col' + (state.activeRouteIdx === 1 ? ' is-selected' : '') + '" data-ridx="1">',
       '    <div class="gar-compare-title">Tuyến 2 (Thay thế)' + (leastRiskIdx === 1 ? ' · Tối ưu hơn' : '') + '</div>',
       '    <div><strong>' + formatDuration(r2.durationS) + '</strong> · ' + formatDistance(r2.distanceM) + '</div>',
       '    <div>' + r2Badge + '</div>',
-      '    <div style="font-size:11.5px;color:#64748b;">Đỏ: <strong>' + (r2.hazards || []).length + '</strong> · Vàng: <strong>' + (r2.yellowWarnings || []).length + '</strong></div>',
+      '    <div style="font-size:11.5px;color:#64748b;">Điểm xung yếu: <strong>' + (r2.hazards || []).length + '</strong> · Đoạn cảnh báo: <strong>' + (r2.dangerSegments || []).length + '</strong></div>',
       '    <div class="gar-compare-why"><strong>Vì sao:</strong> ' + escapeHtml(h2Top ? h2Top.whySimple : 'Chưa ghi nhận điểm đỏ.') + '</div>',
       '  </div>',
       '</div>',
@@ -2324,6 +2446,9 @@ document.addEventListener('DOMContentLoaded', function () {
           slowRoadRatio: cand.slowRoadRatio || 0,
           hazards: scanRes.hazards,
           yellowWarnings: scanRes.yellowWarnings,
+          dangerSegments: scanRes.dangerSegments || [],
+          maxProbPct: scanRes.maxProbPct || 0,
+          maxRiskTier: scanRes.maxRiskTier || 'low',
           hasOutOfProvince: scanRes.hasOutOfProvince,
           inScopeKm: scanRes.inScopeKm,
           totalRouteKm: scanRes.totalRouteKm
@@ -2334,7 +2459,7 @@ document.addEventListener('DOMContentLoaded', function () {
           if (!bestNoRedRoute || computeRouteSafetyTimeScore(routeObj) < computeRouteSafetyTimeScore(bestNoRedRoute)) {
             bestNoRedRoute = routeObj;
           }
-          if (scanRes.yellowWarnings.length === 0) {
+          if ((scanRes.dangerSegments || []).length === 0) {
             break;
           }
         }
@@ -2423,6 +2548,9 @@ document.addEventListener('DOMContentLoaded', function () {
         durationS: best.durationS,
         hazards: [],
         yellowWarnings: [],
+        dangerSegments: [],
+        maxProbPct: 0,
+        maxRiskTier: 'low',
         hasOutOfProvince: false,
         inScopeKm: null,
         totalRouteKm: null
@@ -2438,12 +2566,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
       primaryRoute.hazards = scanRes.hazards;
       primaryRoute.yellowWarnings = scanRes.yellowWarnings;
+      primaryRoute.dangerSegments = scanRes.dangerSegments || [];
+      primaryRoute.maxProbPct = scanRes.maxProbPct || 0;
+      primaryRoute.maxRiskTier = scanRes.maxRiskTier || 'low';
       primaryRoute.hasOutOfProvince = scanRes.hasOutOfProvince;
       primaryRoute.inScopeKm = scanRes.inScopeKm;
       primaryRoute.totalRouteKm = scanRes.totalRouteKm;
 
       renderMapRoutes();
-      if (primaryRoute.hazards.length > 0) {
+      if (primaryRoute.hazards.length > 0 || primaryRoute.dangerSegments.length > 0) {
         state.selectedHazardIdx = 0;
         renderHazardDetailPanel(primaryRoute, 0);
       } else {
