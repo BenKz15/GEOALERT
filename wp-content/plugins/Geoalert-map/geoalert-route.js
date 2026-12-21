@@ -22,15 +22,63 @@ document.addEventListener('DOMContentLoaded', function () {
     [coverageBbox.max_lat, coverageBbox.max_lon]
   );
 
-  // Cặp đèo tránh song song thực tế tại Lâm Đồng (ưu tiên thử trước khi dùng via-point vuông góc)
+  // Các cặp đèo & trục quốc lộ tránh song song thực tế tại Lâm Đồng mở rộng (ưu tiên thử trước via-point vuông góc)
   var PASS_BYPASS_PAIRS = [
     {
       from: { lat: 11.896950, lon: 108.451639, radiusM: 4500 }, // Đèo Prenn
-      via:  { lat: 11.904572, lon: 108.463161 }                 // Đèo Mimosa
+      vias: [
+        { lat: 11.904572, lon: 108.463161 }, // Đèo Mimosa
+        { lat: 11.874800, lon: 108.352400 }  // Đèo Tà Nung (ĐT725)
+      ]
     },
     {
       from: { lat: 11.904572, lon: 108.463161, radiusM: 4500 }, // Đèo Mimosa
-      via:  { lat: 11.896950, lon: 108.451639 }                 // Đèo Prenn
+      vias: [
+        { lat: 11.896950, lon: 108.451639 }, // Đèo Prenn
+        { lat: 11.874800, lon: 108.352400 }  // Đèo Tà Nung (ĐT725)
+      ]
+    },
+    {
+      from: { lat: 11.287630, lon: 107.878439, radiusM: 15000 }, // Đèo Đa Mi (QL55)
+      vias: [
+        { lat: 11.577800, lon: 108.074500 }, // TT. Di Linh (QL20 -> QL28)
+        { lat: 11.331500, lon: 108.067200 }, // Đèo Gia Bắc (QL28)
+        { lat: 11.124500, lon: 107.685200 }  // TT. Lạc Tánh / Tánh Linh (ĐT713)
+      ]
+    },
+    {
+      from: { lat: 11.385000, lon: 108.075000, radiusM: 15000 }, // Đèo Gia Bắc (QL28)
+      vias: [
+        { lat: 11.287630, lon: 107.878439 }, // Đèo Đa Mi (QL55)
+        { lat: 11.462000, lon: 108.348000 }  // Đèo Đại Ninh (QL28B)
+      ]
+    },
+    {
+      from: { lat: 11.455406, lon: 107.717100, radiusM: 8000 }, // Đèo Bảo Lộc (QL20)
+      vias: [
+        { lat: 11.564000, lon: 107.530500 }, // Đạ Tẻh / Đèo Con Ó (ĐT725 - ĐT721)
+        { lat: 11.287630, lon: 107.878439 }  // Đèo Đa Mi (QL55)
+      ]
+    },
+    {
+      from: { lat: 11.462000, lon: 108.348000, radiusM: 12000 }, // Đèo Đại Ninh (QL28B)
+      vias: [
+        { lat: 11.385000, lon: 108.075000 }, // Đèo Gia Bắc (QL28)
+        { lat: 11.835000, lon: 108.665000 }  // Đèo Ngoạn Mục / Sông Pha (QL27)
+      ]
+    },
+    {
+      from: { lat: 12.222164, lon: 108.772731, radiusM: 12000 }, // Đèo Khánh Lê (QL27C)
+      vias: [
+        { lat: 11.835000, lon: 108.665000 }  // Đèo Ngoạn Mục / Sông Pha (QL27)
+      ]
+    },
+    {
+      from: { lat: 11.874800, lon: 108.352400, radiusM: 6000 }, // Đèo Tà Nung (ĐT725)
+      vias: [
+        { lat: 11.896950, lon: 108.451639 }, // Đèo Prenn
+        { lat: 11.904572, lon: 108.463161 }  // Đèo Mimosa
+      ]
     }
   ];
 
@@ -671,7 +719,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // --- BỘ LỌC CHẤT LƯỢNG HÌNH HỌC TUYẾN ĐƯỜNG (CHẶN RẼ NHÁNH CỤT / QUAY ĐẦU VÔ CỚ) ---
+  // --- BỘ LỌC CHẤT LƯỢNG HÌNH HỌC TUYẾN ĐƯỜNG (CHẶN NHÁNH CỤT THẬT, KHÔNG LOẠI NHẦM CUA TAY ÁO ĐÈO DỐC) ---
   function analyzeRouteGeometryQuality(route, primaryRoute) {
     var coords = (route && Array.isArray(route.coords)) ? route.coords : [];
     if (coords.length < 2) {
@@ -683,8 +731,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var pDistM = (primaryRoute && Number(primaryRoute.distanceM)) ? Number(primaryRoute.distanceM) : distM;
     var pDurS = (primaryRoute && Number(primaryRoute.durationS)) ? Number(primaryRoute.durationS) : durS;
 
-    var maxAllowedDist = Math.max(pDistM * 2.35, pDistM + 25000);
-    var maxAllowedDur = Math.max(pDurS * 2.35, pDurS + 2400);
+    var maxAllowedDist = Math.max(pDistM * 2.5, pDistM + 35000);
+    var maxAllowedDur = Math.max(pDurS * 2.5, pDurS + 3000);
     if (distM > maxAllowedDist || durS > maxAllowedDur) {
       return { ok: false, reason: 'tuyến quá vòng so với tuyến chính', slowRoadRatio: 1 };
     }
@@ -708,7 +756,8 @@ document.addEventListener('DOMContentLoaded', function () {
         var man = st.maneuver || {};
         var isMidRoute = cumStepDist > 180 && (distM - cumStepDist) > 180;
 
-        if (isMidRoute && (man.type === 'uturn' || man.modifier === 'uturn')) {
+        // Chỉ chặn thao tác quay đầu thật (type === 'uturn'), không chặn cua tay áo trên đèo (modifier === 'uturn')
+        if (isMidRoute && man.type === 'uturn') {
           return { ok: false, reason: 'có thao tác quay đầu giữa tuyến', slowRoadRatio: 1 };
         }
         if (stDist >= 250 && stDur > 0) {
@@ -727,7 +776,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var stepM = distM > 100000 ? 50 : (distM > 60000 ? 40 : 30);
     var pts = resamplePolylineUniform(coords, stepM);
     var n = pts.length;
-    if (n < 6) {
+    if (n < 8) {
       return { ok: true, reason: 'ok', slowRoadRatio: slowRoadRatio };
     }
 
@@ -739,44 +788,42 @@ document.addEventListener('DOMContentLoaded', function () {
       viaSplitDist = Number(legs[0].distance);
     }
 
+    // Chỉ loại tại điểm trung gian nếu thực sự quay ngược trên CÙNG tim đường (<= 8-10 m) dài >= ~150 m
     if (viaSplitDist !== null) {
       var splitIdx = -1;
       for (var k = 0; k < n; k++) {
         if (pts[k].cumDist >= viaSplitDist) { splitIdx = k; break; }
       }
-      if (splitIdx >= 2 && splitIdx <= n - 3) {
-        var inBrng = bearingDeg(pts[splitIdx - 2].lat, pts[splitIdx - 2].lon, pts[splitIdx].lat, pts[splitIdx].lon);
-        var outBrng = bearingDeg(pts[splitIdx].lat, pts[splitIdx].lon, pts[splitIdx + 2].lat, pts[splitIdx + 2].lon);
-        if (angleDiffDeg(inBrng, outBrng) >= 135) {
-          return { ok: false, reason: 'quay đầu tại điểm trung gian', slowRoadRatio: slowRoadRatio };
-        }
-        if (
-          flatDistSqM(pts[splitIdx - 1].lat, pts[splitIdx - 1].lon, pts[splitIdx + 1].lat, pts[splitIdx + 1].lon, cosLat) <= 576 &&
-          flatDistSqM(pts[splitIdx - 2].lat, pts[splitIdx - 2].lon, pts[splitIdx + 2].lat, pts[splitIdx + 2].lon, cosLat) <= 784
-        ) {
+      if (splitIdx >= 3 && splitIdx <= n - 4) {
+        var inBrng = bearingDeg(pts[splitIdx - 3].lat, pts[splitIdx - 3].lon, pts[splitIdx].lat, pts[splitIdx].lon);
+        var outBrng = bearingDeg(pts[splitIdx].lat, pts[splitIdx].lon, pts[splitIdx + 3].lat, pts[splitIdx + 3].lon);
+        var exactOverlap =
+          flatDistSqM(pts[splitIdx - 1].lat, pts[splitIdx - 1].lon, pts[splitIdx + 1].lat, pts[splitIdx + 1].lon, cosLat) <= 64 &&
+          flatDistSqM(pts[splitIdx - 2].lat, pts[splitIdx - 2].lon, pts[splitIdx + 2].lat, pts[splitIdx + 2].lon, cosLat) <= 81 &&
+          flatDistSqM(pts[splitIdx - 3].lat, pts[splitIdx - 3].lon, pts[splitIdx + 3].lat, pts[splitIdx + 3].lon, cosLat) <= 100;
+        if (angleDiffDeg(inBrng, outBrng) >= 150 && exactOverlap) {
           return { ok: false, reason: 'rẽ vào nhánh cụt tại điểm trung gian', slowRoadRatio: slowRoadRatio };
         }
       }
     }
 
+    // Chỉ phát hiện nhánh cụt đi ra rồi quay lại trên CÙNG tim đường (<= 8 m, >= 3 bước liên tiếp) để không nhận nhầm cua tay áo đèo dốc
     var maxWindowPts = Math.min(n - 1, Math.ceil(4500 / stepM));
-    for (var i = 0; i < n - 4; i++) {
+    for (var i = 0; i < n - 7; i++) {
       var pi = pts[i];
       var jEnd = Math.min(n - 1, i + maxWindowPts);
-      for (var j = i + 3; j <= jEnd; j++) {
+      for (var j = i + 6; j <= jEnd; j++) {
         var pj = pts[j];
         var dSq = flatDistSqM(pi.lat, pi.lon, pj.lat, pj.lon, cosLat);
 
-        if (dSq <= 484) { // 22^2
-          if (flatDistSqM(pts[i + 1].lat, pts[i + 1].lon, pts[j - 1].lat, pts[j - 1].lon, cosLat) <= 576) { // 24^2
-            if (j - i <= 5 || flatDistSqM(pts[i + 2].lat, pts[i + 2].lon, pts[j - 2].lat, pts[j - 2].lon, cosLat) <= 784) { // 28^2
-              return { ok: false, reason: 'rẽ vào đường nhánh cụt rồi quay ra', slowRoadRatio: slowRoadRatio };
-            }
+        if (dSq <= 64) { // 8^2 (trùng sát tim đường)
+          if (
+            flatDistSqM(pts[i + 1].lat, pts[i + 1].lon, pts[j - 1].lat, pts[j - 1].lon, cosLat) <= 64 &&
+            flatDistSqM(pts[i + 2].lat, pts[i + 2].lon, pts[j - 2].lat, pts[j - 2].lon, cosLat) <= 81 &&
+            flatDistSqM(pts[i + 3].lat, pts[i + 3].lon, pts[j - 3].lat, pts[j - 3].lon, cosLat) <= 100
+          ) {
+            return { ok: false, reason: 'rẽ vào đường nhánh cụt rồi quay ra', slowRoadRatio: slowRoadRatio };
           }
-        }
-
-        if (viaSplitDist !== null && dSq <= 1225 && pi.cumDist < viaSplitDist && pj.cumDist > viaSplitDist) { // 35^2
-          return { ok: false, reason: 'rẽ vòng vào nhánh phụ quanh điểm trung gian', slowRoadRatio: slowRoadRatio };
         }
       }
     }
@@ -818,12 +865,13 @@ document.addEventListener('DOMContentLoaded', function () {
     drawSegmentList(veryHighSegs, '#b91c1c', 8.5, 0.98, 'Nguy cơ rất cao (≥92%)');
   }
 
-  // --- Điểm tổng hợp An toàn (ưu tiên số 1: Đỏ -> Vàng) + Thời gian di chuyển (ưu tiên số 2) ---
+  // --- Điểm tổng hợp An toàn (ưu tiên số 1: Đỏ -> Cam) + Thời gian di chuyển (ưu tiên số 2) ---
   function computeRouteSafetyTimeScore(rt) {
     var hs = Array.isArray(rt && rt.hazards) ? rt.hazards : [];
-    var ys = Array.isArray(rt && rt.yellowWarnings) ? rt.yellowWarnings : [];
+    var segs = Array.isArray(rt && rt.dangerSegments) ? rt.dangerSegments : [];
     var priorityCount = hs.filter(function (item) { return item.isPriority || Number(item.probPct) >= 92; }).length;
     var maxRedProb = hs.length ? Math.max.apply(null, hs.map(function (item) { return Number(item.probPct) || 0; })) : 0;
+    var cautionSegCount = segs.filter(function (s) { return s.level !== 'very_high'; }).length;
     var durMin = (Number(rt && rt.durationS) || 0) / 60;
     var slowPenalty = (Number(rt && rt.slowRoadRatio) || 0) * 12;
 
@@ -831,7 +879,7 @@ document.addEventListener('DOMContentLoaded', function () {
       + priorityCount * 5000
       + hs.length * 1500
       + maxRedProb * 15
-      + ys.length * 180
+      + cautionSegCount * 400
       + durMin * 2
       + slowPenalty;
   }
@@ -1651,14 +1699,20 @@ document.addEventListener('DOMContentLoaded', function () {
     return { dLat: dLat, dLon: dLon };
   }
 
-  // --- BỘ TÌM TUYẾN THAY THẾ THÔNG MINH (SẠCH HÌNH HỌC, CHẶN RẼ NHÁNH CỤT, TỐI ƯU THỜI GIAN & AN TOÀN) ---
+  // --- BỘ TÌM TUYẾN THAY THẾ THÔNG MINH (SẠCH HÌNH HỌC, PHỦ ĐỦ CÁC ĐÈO LÂM ĐỒNG, TỐI ƯU THỜI GIAN & AN TOÀN) ---
   async function findCleanDetourCandidates(primaryRoute, token, parentSignal) {
     var hazards = primaryRoute.hazards || [];
+    // Bỏ qua các điểm cảnh báo nằm sát điểm đi/đến (< 500 m) vì không thể tránh bằng việc đổi tuyến
+    var avoidableHazards = hazards.filter(function (h) {
+      var dStart = state.start ? haversineM(h.snapLat, h.snapLon, state.start.lat, state.start.lon) : Infinity;
+      var dEnd = state.end ? haversineM(h.snapLat, h.snapLon, state.end.lat, state.end.lon) : Infinity;
+      return dStart > 500 && dEnd > 500;
+    });
     var cleanCandidates = [];
 
     function tryPushCandidate(rt, sourceTag) {
       if (!rt || !Array.isArray(rt.coords) || rt.coords.length < 2) { return false; }
-      if (routePassesNearHazards(rt.coords, hazards, 260)) { return false; }
+      if (avoidableHazards.length && routePassesNearHazards(rt.coords, avoidableHazards, 260)) { return false; }
       if (!isDistinctRoute(primaryRoute.coords, rt.coords)) { return false; }
 
       var quality = analyzeRouteGeometryQuality(rt, primaryRoute);
@@ -1690,20 +1744,28 @@ document.addEventListener('DOMContentLoaded', function () {
       if (e && e.name === 'AbortError') { throw e; }
     }
 
-    // Tầng 2: Cặp đèo tránh song song thực tế (vd: Đèo Prenn <-> Đèo Mimosa)
-    if (cleanCandidates.length < 2 && hazards.length) {
+    // Tầng 2: Các cặp đèo & trục quốc lộ tránh song song thực tế của Lâm Đồng mở rộng
+    if (cleanCandidates.length < 3 && hazards.length) {
       for (var pIdx = 0; pIdx < PASS_BYPASS_PAIRS.length; pIdx++) {
         if (token !== routeSearchToken) { return []; }
+        if (cleanCandidates.length >= 3) { break; }
         var pair = PASS_BYPASS_PAIRS[pIdx];
         var hitsPass = hazards.some(function (h) {
           return haversineM(h.snapLat, h.snapLon, pair.from.lat, pair.from.lon) <= pair.from.radiusM;
         });
-        var viaNearHazard = hazards.some(function (h) {
-          return haversineM(h.snapLat, h.snapLon, pair.via.lat, pair.via.lon) <= 500;
-        });
-        if (hitsPass && !viaNearHazard) {
+        if (!hitsPass) { continue; }
+
+        var viaList = Array.isArray(pair.vias) ? pair.vias : (pair.via ? [pair.via] : []);
+        for (var vIdx = 0; vIdx < viaList.length; vIdx++) {
+          if (token !== routeSearchToken) { return []; }
+          if (cleanCandidates.length >= 3) { break; }
+          var viaPt = viaList[vIdx];
+          var viaNearHazard = hazards.some(function (h) {
+            return haversineM(h.snapLat, h.snapLon, viaPt.lat, viaPt.lon) <= 500;
+          });
+          if (viaNearHazard) { continue; }
           try {
-            var passRoutes = await fetchOsrmRoutes([state.start, pair.via, state.end], {
+            var passRoutes = await fetchOsrmRoutes([state.start, viaPt, state.end], {
               alternatives: false,
               withSteps: true,
               signal: parentSignal
@@ -1719,7 +1781,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    // Tầng 3: Dùng via-point vuông góc hướng tuyến cục bộ + continue_straight=true + lọc gắt nhánh cụt
+    // Tầng 3: Dùng via-point vuông góc hướng tuyến cục bộ với biên độ đủ rộng để chạm quốc lộ song song
     if (cleanCandidates.length < 2 && hazards.length) {
       var topH = hazards.slice().sort(function (a, b) { return b.probPct - a.probPct; })[0];
       var tangent = getLocalTangentAtHazard(primaryRoute.coords, topH);
@@ -1732,11 +1794,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
       var offsetsDeg;
       if (primaryRoute.distanceM < 15000) {
-        offsetsDeg = [0.012, -0.012, 0.026, -0.026];
+        offsetsDeg = [0.012, -0.012, 0.028, -0.028];
       } else if (primaryRoute.distanceM < 60000) {
-        offsetsDeg = [0.03, -0.03, 0.07, -0.07];
+        offsetsDeg = [0.035, -0.035, 0.085, -0.085, 0.16, -0.16];
       } else {
-        offsetsDeg = [0.06, -0.06, 0.13, -0.13];
+        offsetsDeg = [0.08, -0.08, 0.18, -0.18, 0.30, -0.30];
       }
 
       for (var k = 0; k < offsetsDeg.length; k++) {
