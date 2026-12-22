@@ -1,8 +1,8 @@
 {
   "schema_version": "v95e-v3",
-  "backend_cache_version": "v10",
+  "backend_cache_version": "v12",
   "version": "v95e-static-3",
-  "generated_at": "2026-12-20T01:18:34.021Z",
+  "generated_at": "2026-12-22T17:42:38.524Z",
   "points": {
     "11.4555_107.7174_2023-07-30": {
       "lat": 11.455536,
@@ -116,7 +116,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:16:34.044910+07:00"
+      "updated_at": "2026-12-23T00:38:56.219040+07:00"
     },
     "11.4555_107.7174_2023-07-29": {
       "lat": 11.455536,
@@ -230,7 +230,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:16:35.850885+07:00"
+      "updated_at": "2026-12-23T00:38:59.919075+07:00"
     },
     "11.9046_108.4632_2025-11-18": {
       "lat": 11.904572,
@@ -344,7 +344,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:16:50.751692+07:00"
+      "updated_at": "2026-12-23T00:39:18.621465+07:00"
     },
     "11.9046_108.4632_2025-11-19": {
       "lat": 11.904572,
@@ -458,7 +458,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:16:52.446206+07:00"
+      "updated_at": "2026-12-23T00:39:20.221264+07:00"
     },
     "11.8970_108.4516_2023-06-23": {
       "lat": 11.89695,
@@ -572,7 +572,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:16:56.042372+07:00"
+      "updated_at": "2026-12-23T00:39:26.622691+07:00"
     },
     "12.2222_108.7727_2024-12-15": {
       "lat": 12.222164,
@@ -686,7 +686,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:00.950872+07:00"
+      "updated_at": "2026-12-23T00:39:38.721665+07:00"
     },
     "11.4555_107.7174_2023-02-15": {
       "lat": 11.455536,
@@ -800,7 +800,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:03.741007+07:00"
+      "updated_at": "2026-12-23T00:39:42.015707+07:00"
     },
     "11.9046_108.4632_2025-02-15": {
       "lat": 11.904572,
@@ -914,7 +914,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:07.248774+07:00"
+      "updated_at": "2026-12-23T00:39:46.618506+07:00"
     },
     "11.8970_108.4516_2023-02-15": {
       "lat": 11.89695,
@@ -1028,7 +1028,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:09.939933+07:00"
+      "updated_at": "2026-12-23T00:39:50.120218+07:00"
     },
     "12.2222_108.7727_2023-02-15": {
       "lat": 12.222164,
@@ -1142,7 +1142,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:12.951364+07:00"
+      "updated_at": "2026-12-23T00:39:53.322149+07:00"
     },
     "11.9392_108.4419_2023-07-30": {
       "lat": 11.9392,
@@ -1256,7 +1256,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:26.741083+07:00"
+      "updated_at": "2026-12-23T00:40:05.917919+07:00"
     },
     "11.7519_108.3711_2023-07-30": {
       "lat": 11.7519,
@@ -1370,7 +1370,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:38.443328+07:00"
+      "updated_at": "2026-12-23T00:40:19.911702+07:00"
     },
     "11.5458_107.8055_2023-07-30": {
       "lat": 11.5458,
@@ -1484,7 +1484,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:17:48.545590+07:00"
+      "updated_at": "2026-12-23T00:40:59.219256+07:00"
     },
     "11.7355_108.3735_2023-07-30": {
       "lat": 11.7355,
@@ -1598,7 +1598,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:18:12.242868+07:00"
+      "updated_at": "2026-12-23T00:42:00.914046+07:00"
     },
     "11.5664_107.3676_2023-07-30": {
       "lat": 11.5664,
@@ -1712,7 +1712,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:18:21.752371+07:00"
+      "updated_at": "2026-12-23T00:42:17.024090+07:00"
     },
     "11.5711_107.8167_2023-07-30": {
       "lat": 11.57113,
@@ -1826,7 +1826,7 @@
       },
       "source": "GEE V9.5e (GPM 4 lát + ERA5-Land 2d)",
       "source_mode": "gee_historical",
-      "updated_at": "2026-12-20T08:18:33.643196+07:00"
+      "updated_at": "2026-12-23T00:42:38.122769+07:00"
     }
   }
 }
