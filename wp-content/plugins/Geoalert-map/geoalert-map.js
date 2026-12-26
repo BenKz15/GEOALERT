@@ -729,10 +729,10 @@ document.addEventListener('DOMContentLoaded', function () {
     chips.push('<span class="ga-prov-stat-chip">Hiển thị: ' + escapeHtml(formatIntVi(iconCount)) + ' điểm chọn lọc</span>');
 
     if (extremeCount > 0) {
-      chips.push('<span class="ga-prov-stat-chip is-extreme">Cực đoan (≥96%): ' + escapeHtml(formatIntVi(extremeCount)) + '</span>');
+      chips.push('<span class="ga-prov-stat-chip is-extreme">Cực đoan (≥96% + mưa lớn): ' + escapeHtml(formatIntVi(extremeCount)) + '</span>');
     }
     if (highCount > 0 || (extremeCount === 0 && iconCount > 0)) {
-      chips.push('<span class="ga-prov-stat-chip is-high">Rất cao (92–&lt;96%): ' + escapeHtml(formatIntVi(highCount)) + '</span>');
+      chips.push('<span class="ga-prov-stat-chip is-high">Rất cao (lõi ≥92%): ' + escapeHtml(formatIntVi(highCount)) + '</span>');
     }
 
     provSummaryBar.className = 'ga-prov-summary-bar' + toneCls;
@@ -968,8 +968,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
   // --- PHÂN CẤP ICON TAM GIÁC & POPUP CHI TIẾT (DÙNG CHUNG CHO LỚP 2 & LỚP 3) ---
   function getIconSeverity(pt) {
-    if (pt && String(pt.severity || '').toLowerCase() === 'extreme') {
-      return 'extreme';
+    var rawSev = (pt && typeof pt.severity === 'string') ? pt.severity.trim().toLowerCase() : '';
+    if (rawSev) {
+      return rawSev === 'extreme' ? 'extreme' : 'high';
     }
     var probVal = (pt && pt.prob_pct !== undefined && pt.prob_pct !== null)
       ? Number(pt.prob_pct)
@@ -1039,15 +1040,24 @@ document.addEventListener('DOMContentLoaded', function () {
     var probRaw = (detailData && detailData.prob_point_pct !== undefined && detailData.prob_point_pct !== null)
       ? detailData.prob_point_pct
       : ((pt.prob_pct !== undefined && pt.prob_pct !== null) ? pt.prob_pct : pt.prob);
-    var stdRaw = (detailData && detailData.std_point_pct !== undefined && detailData.std_point_pct !== null)
-      ? detailData.std_point_pct
-      : ((pt.std_pct !== undefined && pt.std_pct !== null) ? pt.std_pct : pt.std);
 
     var probNum = toPctNumber(probRaw);
-    var stdNum = toPctNumber(stdRaw);
+    var stdNum = null;
+    if (detailData && detailData.std_point_pct !== undefined && detailData.std_point_pct !== null && !Number.isNaN(Number(detailData.std_point_pct))) {
+      stdNum = Number(detailData.std_point_pct);
+    } else if (pt.std_pct !== undefined && pt.std_pct !== null && !Number.isNaN(Number(pt.std_pct))) {
+      stdNum = Number(pt.std_pct);
+    } else if (pt.std !== undefined && pt.std !== null && !Number.isNaN(Number(pt.std))) {
+      stdNum = Number(pt.std) * 100;
+    }
     var severity = getIconSeverity(pt);
     var isExtreme = (severity === 'extreme');
-    var sevText = isExtreme ? 'Cực đoan (≥ 96%)' : 'Rất cao (92% – < 96%)';
+    var sevText = isExtreme
+      ? 'Điểm nóng CỰC ĐOAN (≥96% + mưa lớn)'
+      : 'Điểm nóng RẤT CAO (Lõi ưu tiên ≥92%)';
+    var rainNote = (!isExtreme && probNum !== null && probNum >= 96)
+      ? ' — chưa đạt ngưỡng mưa cực đoan cục bộ'
+      : '';
     var headColor = isExtreme ? '#7f1d1d' : '#dc2626';
     var probStr = probNum !== null ? (probNum.toFixed(1).replace('.', ',') + '%') : '-';
     var stdStr = stdNum !== null ? (' ± ' + stdNum.toFixed(1).replace('.', ',') + '%') : '';
@@ -1097,7 +1107,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '<div style="font-size:12.5px;line-height:1.45;min-width:240px;max-width:300px;">',
       '  <div>' + layerBadge + '</div>',
       '  <div style="font-weight:800;font-size:13.5px;color:' + headColor + ';margin-bottom:4px;">',
-      '    ⚠️ ' + escapeHtml(sevText + ' — ' + probStr + stdStr),
+      '    ⚠️ ' + escapeHtml(sevText + ' — ' + probStr + stdStr + rainNote),
       '  </div>',
       '  <div><b>Khu vực:</b> ' + escapeHtml(zoneLabel) + '</div>',
       bodyExtra,

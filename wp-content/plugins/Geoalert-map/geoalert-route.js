@@ -1402,17 +1402,18 @@ document.addEventListener('DOMContentLoaded', function () {
     return out;
   }
 
-  function buildRecommendation(probPct, isPriority, isYellow) {
+  function buildRecommendation(probPct, isPriority, isYellow, isExtreme, severity) {
+    var sev = (typeof severity === 'string') ? severity.trim().toLowerCase() : '';
     if (isYellow) {
       return 'Cảnh báo Vàng (55% – <85%): Đoạn đường có nguy cơ trượt lở cục bộ mức trung bình. Giảm tốc độ, giữ khoảng cách và chú ý quan sát vách taluy khi trời mưa.';
     }
-    if (probPct >= 96) {
-      return 'Cảnh báo Cực đoan (≥ 96%): Đoạn đường có nguy cơ trượt lở đặc biệt nghiêm trọng. Tuyệt đối tránh lưu thông qua điểm này, đổi tuyến đường hoặc tạm dừng chuyến đi.';
+    if (isExtreme || sev === 'extreme') {
+      return 'Cảnh báo Cực đoan (≥96% + mưa lớn): Đoạn đường có nguy cơ trượt lở đặc biệt nghiêm trọng. Tuyệt đối tránh lưu thông qua điểm này, đổi tuyến đường hoặc tạm dừng chuyến đi.';
     }
-    if (isPriority || probPct >= 92) {
-      return 'Cảnh báo Rất cao — Lõi ưu tiên (≥ 92%): Đoạn đường có nguy cơ trượt lở rất nghiêm trọng. Khuyến cáo đổi tuyến đường tránh khu vực này hoặc tạm hoãn di chuyển qua đèo.';
+    if (sev === 'high' || (!sev && (isPriority || probPct >= 92))) {
+      return 'Cảnh báo Rất cao (Lõi ≥92%): Đoạn đường có nguy cơ trượt lở rất nghiêm trọng. Khuyến cáo đổi tuyến đường tránh khu vực này hoặc tạm hoãn di chuyển qua đèo.';
     }
-    return 'Cảnh báo Cao (85% – <92%): Đoạn đường có nguy cơ sạt lở cao. Nên cân nhắc đổi sang tuyến đường thay thế hoặc giảm tốc độ, chú ý quan sát vách taluy.';
+    return 'Chú ý giảm tốc (85–<92%): Đoạn đường có nguy cơ sạt lở cao. Nên cân nhắc đổi sang tuyến đường thay thế hoặc giảm tốc độ, chú ý quan sát vách taluy.';
   }
 
   function mapScanRouteItem(raw, dateStr, isYellow, fallbackRank) {
@@ -1443,11 +1444,13 @@ document.addEventListener('DOMContentLoaded', function () {
       ? Number(raw.inputs.slope_eff_deg)
       : null;
 
-    var isPriority = !isYellow && (Boolean(raw.is_priority_hotspot) || probPct >= 92);
-    var isExtreme = !isYellow && probPct >= 96;
+    var rawSev = (raw && typeof raw.severity === 'string') ? raw.severity.trim().toLowerCase() : '';
+    var isExtreme = !isYellow && (rawSev ? (rawSev === 'extreme') : (probPct >= 96));
+    var severity = rawSev || (isExtreme ? 'extreme' : (isYellow ? 'caution' : ((Boolean(raw.is_priority_hotspot) || probPct >= 92) ? 'high' : 'caution')));
+    var isPriority = !isYellow && (severity === 'extreme' || severity === 'high');
     var levelText = isYellow
       ? 'Chú ý quan sát (Cảnh báo Vàng)'
-      : (isExtreme ? 'Cực đoan (Lõi ưu tiên)' : (isPriority ? 'Rất cao (Lõi ưu tiên)' : 'Nguy cơ cao'));
+      : (isExtreme ? 'Cực đoan (≥96% + mưa lớn)' : (severity === 'high' ? 'Rất cao (Lõi ≥92%)' : 'Chú ý giảm tốc (85–<92%)'));
 
     return {
       rank: rankNum,
@@ -1461,6 +1464,7 @@ document.addEventListener('DOMContentLoaded', function () {
       date: dateStr,
       probPct: probPct,
       stdPct: stdPct,
+      severity: severity,
       isYellow: Boolean(isYellow),
       isPriority: isPriority,
       isExtreme: isExtreme,
@@ -1468,7 +1472,7 @@ document.addEventListener('DOMContentLoaded', function () {
       sourceTier: raw.source_tier || '',
       whySimple: buildSimpleWhyV95e(raw.inputs, isYellow),
       factors: buildPhysFactorsList(raw.inputs),
-      recommendation: buildRecommendation(probPct, isPriority, isYellow)
+      recommendation: buildRecommendation(probPct, isPriority, isYellow, isExtreme, severity)
     };
   }
 
