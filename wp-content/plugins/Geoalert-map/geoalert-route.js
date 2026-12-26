@@ -413,6 +413,9 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   cleanupLegacyStorageCache();
 
+  var ROUTE_TTL_HISTORY_MS = 14 * 86400 * 1000; // Ngày lịch sử: lưu 14 ngày
+  var ROUTE_TTL_LIVE_MS    = 90 * 60 * 1000;    // Hôm nay / dự báo: lưu 90 phút
+
   function clearAllGaStorageCache() {
     try {
       var toRemove = [];
@@ -424,6 +427,72 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       toRemove.forEach(function (k) { window.localStorage.removeItem(k); });
     } catch (e) {}
+  }
+
+  function getTtlForDate(dateStr) {
+    return (dateStr && dateStr < getVnDateWithOffset(0)) ? ROUTE_TTL_HISTORY_MS : ROUTE_TTL_LIVE_MS;
+  }
+
+  function storageGet(subKey) {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_PREFIX + subKey);
+      if (!raw) { return null; }
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') { return null; }
+      if (parsed.exp && Date.now() > parsed.exp) {
+        window.localStorage.removeItem(STORAGE_PREFIX + subKey);
+        return null;
+      }
+      return parsed.val;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pruneStorageCache() {
+    try {
+      var entries = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k && k.indexOf(STORAGE_PREFIX) === 0) {
+          var raw = window.localStorage.getItem(k);
+          var ts = 0;
+          var expired = false;
+          try {
+            var p = JSON.parse(raw);
+            ts = (p && p.ts) ? p.ts : 0;
+            if (p && p.exp && Date.now() > p.exp) { expired = true; }
+          } catch (err) { expired = true; }
+          entries.push({ key: k, ts: ts, expired: expired });
+        }
+      }
+      entries.forEach(function (it) {
+        if (it.expired) { window.localStorage.removeItem(it.key); }
+      });
+      var remaining = entries.filter(function (it) { return !it.expired; });
+      remaining.sort(function (a, b) { return a.ts - b.ts; });
+      var removeCount = Math.max(10, Math.ceil(remaining.length * 0.3));
+      for (var j = 0; j < Math.min(removeCount, remaining.length); j++) {
+        window.localStorage.removeItem(remaining[j].key);
+      }
+    } catch (e) {}
+  }
+
+  function storageSet(subKey, val, dateStr) {
+    var payload;
+    try {
+      payload = JSON.stringify({
+        ts: Date.now(),
+        exp: Date.now() + getTtlForDate(dateStr),
+        val: val
+      });
+      window.localStorage.setItem(STORAGE_PREFIX + subKey, payload);
+    } catch (e) {
+      pruneStorageCache();
+      try {
+        if (payload) { window.localStorage.setItem(STORAGE_PREFIX + subKey, payload); }
+      } catch (e2) {}
+    }
   }
 
   var dateInput = document.getElementById('gar-date-input');
@@ -496,6 +565,16 @@ document.addEventListener('DOMContentLoaded', function () {
   var routeSearchToken = 0;
   var activeSearchAbortCtrl = null;
   var scanRouteSessionCache = {};
+  var provinceHotspotsMemCache = {};
+  var provinceHotspotsInFlight = {};
+  var detourPrefetch = null;
+
+  function abortDetourPrefetch() {
+    if (detourPrefetch && detourPrefetch.controller) {
+      try { detourPrefetch.controller.abort(); } catch (e) {}
+    }
+    detourPrefetch = null;
+  }
 
   function resetActiveAbortController() {
     if (activeSearchAbortCtrl) {
@@ -539,6 +618,8 @@ document.addEventListener('DOMContentLoaded', function () {
           clearAllGaStorageCache();
           try { window.localStorage.setItem(CACHE_VERSION_KEY, remoteVer); } catch (e) {}
           scanRouteSessionCache = {};
+          provinceHotspotsMemCache = {};
+          abortDetourPrefetch();
         }
       })
       .catch(function () {});
@@ -1184,6 +1265,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   clearBtn.addEventListener('click', function () {
     routeSearchToken++;
+    abortDetourPrefetch();
     if (activeSearchAbortCtrl) {
       try { activeSearchAbortCtrl.abort(); } catch (e) {}
       activeSearchAbortCtrl = null;
@@ -1269,7 +1351,100 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // --- ĐỊNH TUYẾN OSRM BỀN VỮNG: dùng alternatives=true (tự hạ false), 2 máy chủ dự phòng & timeout rõ ràng ---
+  // --- ĐỊNH TUYẾN OSRM BỀN VỮNG: đua song song 2 máy chủ (timeout 4,5s), tự hạ alternatives/steps nếu cần ---
+  function raceOsrmServerBatch(urls, timeoutMs, parentSignal) {
+    return new Promise(function (resolve) {
+      var batchCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var batchSignal = batchCtrl ? batchCtrl.signal : parentSignal;
+      var onParentAbort = function () {
+        if (batchCtrl) { try { batchCtrl.abort(); } catch (e) {} }
+      };
+      if (batchCtrl && parentSignal && parentSignal.addEventListener) {
+        if (parentSignal.aborted) {
+          onParentAbort();
+        } else {
+          parentSignal.addEventListener('abort', onParentAbort, { once: true });
+        }
+      }
+
+      var settled = false;
+      var remaining = urls.length;
+      var lastHttpStatus = 0;
+      var lastOsrmCode = '';
+      var aborted = false;
+
+      function cleanup() {
+        if (batchCtrl && parentSignal && parentSignal.removeEventListener) {
+          parentSignal.removeEventListener('abort', onParentAbort);
+        }
+      }
+
+      function finish(resultObj) {
+        if (settled) { return; }
+        settled = true;
+        cleanup();
+        if (resultObj.routes && batchCtrl) {
+          try { batchCtrl.abort(); } catch (e) {}
+        }
+        resolve(resultObj);
+      }
+
+      if (!remaining) {
+        finish({ routes: null, lastHttpStatus: 0, lastOsrmCode: '', aborted: false });
+        return;
+      }
+
+      urls.forEach(function (url) {
+        fetchWithTimeout(url, {}, timeoutMs, batchSignal)
+          .then(function (res) {
+            if (!res.ok) {
+              lastHttpStatus = res.status;
+              return null;
+            }
+            return res.json();
+          })
+          .then(function (data) {
+            if (settled) { return; }
+            if (data && data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length) {
+              finish({
+                routes: data.routes.map(function (r) {
+                  return {
+                    coords: r.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }),
+                    distanceM: r.distance,
+                    durationS: r.duration,
+                    legs: Array.isArray(r.legs) ? r.legs : []
+                  };
+                }),
+                lastHttpStatus: lastHttpStatus,
+                lastOsrmCode: lastOsrmCode,
+                aborted: false
+              });
+              return;
+            }
+            if (data && data.code) {
+              lastOsrmCode = String(data.code);
+            }
+            remaining--;
+            if (remaining <= 0) {
+              finish({ routes: null, lastHttpStatus: lastHttpStatus, lastOsrmCode: lastOsrmCode, aborted: aborted });
+            }
+          })
+          .catch(function (err) {
+            if (settled) { return; }
+            if (err && err.name === 'AbortError' && parentSignal && parentSignal.aborted) {
+              aborted = true;
+              finish({ routes: null, lastHttpStatus: lastHttpStatus, lastOsrmCode: lastOsrmCode, aborted: true });
+              return;
+            }
+            remaining--;
+            if (remaining <= 0) {
+              finish({ routes: null, lastHttpStatus: lastHttpStatus, lastOsrmCode: lastOsrmCode, aborted: aborted });
+            }
+          });
+      });
+    });
+  }
+
   async function fetchOsrmRoutes(waypoints, options) {
     var opts = options || {};
     var coordStr = waypoints.map(function (pt) {
@@ -1278,6 +1453,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var wantAlt = (waypoints.length === 2) && (opts.alternatives !== false && opts.alternatives !== 'false');
     var wantSteps = Boolean(opts.withSteps);
     var parentSignal = opts.signal || null;
+    var timeoutMs = Number(opts.timeoutMs) || 4500;
 
     var altTries = wantAlt ? ['true', 'false'] : ['false'];
     var stepTries = wantSteps ? ['true', 'false'] : ['false'];
@@ -1286,48 +1462,31 @@ document.addEventListener('DOMContentLoaded', function () {
 
     for (var sIdx = 0; sIdx < stepTries.length; sIdx++) {
       for (var aIdx = 0; aIdx < altTries.length; aIdx++) {
-        for (var srvIdx = 0; srvIdx < OSRM_SERVERS.length; srvIdx++) {
-          if (parentSignal && parentSignal.aborted) {
-            var abErr = new Error('Aborted');
-            abErr.name = 'AbortError';
-            throw abErr;
-          }
-
-          var url = OSRM_SERVERS[srvIdx] + '/' + coordStr
-            + '?overview=full&geometries=geojson'
-            + '&alternatives=' + altTries[aIdx]
-            + '&steps=' + stepTries[sIdx];
-
-          if (waypoints.length > 2 && sIdx === 0) {
-            url += '&continue_straight=true';
-          }
-
-          try {
-            var res = await fetchWithTimeout(url, {}, 12000, parentSignal);
-            if (!res.ok) {
-              lastHttpStatus = res.status;
-              continue;
-            }
-            var data = await res.json();
-            if (data && data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length) {
-              return data.routes.map(function (r) {
-                return {
-                  coords: r.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }),
-                  distanceM: r.distance,
-                  durationS: r.duration,
-                  legs: Array.isArray(r.legs) ? r.legs : []
-                };
-              });
-            }
-            if (data && data.code) {
-              lastOsrmCode = String(data.code);
-            }
-          } catch (err) {
-            if (err && err.name === 'AbortError') {
-              throw err;
-            }
-          }
+        if (parentSignal && parentSignal.aborted) {
+          var abErr = new Error('Aborted');
+          abErr.name = 'AbortError';
+          throw abErr;
         }
+
+        var suffix = '/' + coordStr
+          + '?overview=full&geometries=geojson'
+          + '&alternatives=' + altTries[aIdx]
+          + '&steps=' + stepTries[sIdx]
+          + ((waypoints.length > 2 && sIdx === 0) ? '&continue_straight=true' : '');
+
+        var urls = OSRM_SERVERS.map(function (srv) { return srv + suffix; });
+        var batchRes = await raceOsrmServerBatch(urls, timeoutMs, parentSignal);
+
+        if (batchRes.aborted || (parentSignal && parentSignal.aborted)) {
+          var abErr2 = new Error('Aborted');
+          abErr2.name = 'AbortError';
+          throw abErr2;
+        }
+        if (batchRes.routes && batchRes.routes.length) {
+          return batchRes.routes;
+        }
+        if (batchRes.lastHttpStatus) { lastHttpStatus = batchRes.lastHttpStatus; }
+        if (batchRes.lastOsrmCode) { lastOsrmCode = batchRes.lastOsrmCode; }
       }
     }
 
@@ -1477,8 +1636,27 @@ document.addEventListener('DOMContentLoaded', function () {
     };
   }
 
+  function buildScanRouteCacheKey(pts, targetDateStr) {
+    if (!Array.isArray(pts) || pts.length < 2) { return ''; }
+    var p1 = pts[Math.floor((pts.length - 1) * 0.25)];
+    var p2 = pts[Math.floor((pts.length - 1) * 0.5)];
+    var p3 = pts[Math.floor((pts.length - 1) * 0.75)];
+    var last = pts[pts.length - 1];
+    return [
+      'driver_v3',
+      targetDateStr,
+      pts[0].lat.toFixed(4), pts[0].lon.toFixed(4),
+      p1.lat.toFixed(3), p1.lon.toFixed(3),
+      p2.lat.toFixed(3), p2.lon.toFixed(3),
+      p3.lat.toFixed(3), p3.lon.toFixed(3),
+      last.lat.toFixed(4), last.lon.toFixed(4)
+    ].join('_');
+  }
+
   // Quét liên tục 100% hành lang tuyến đường qua POST /api/scan-route (chuẩn góc nhìn tài xế)
-  async function scanRouteWithBackend(coords, token, parentSignal) {
+  async function scanRouteWithBackend(coords, token, parentSignal, options) {
+    var opts = options || {};
+    var silent = Boolean(opts.silent);
     var targetDateStr = getTargetScanDateStr();
     var currentMaxDate = getVnDateWithOffset(15);
     if (dateInput) { dateInput.max = currentMaxDate; }
@@ -1501,22 +1679,15 @@ document.addEventListener('DOMContentLoaded', function () {
       };
     }
 
-    var q1Pt = pts[Math.floor(pts.length * 0.25)];
-    var midPt = pts[Math.floor(pts.length * 0.5)];
-    var q3Pt = pts[Math.floor(pts.length * 0.75)];
-    var cacheKey = [
-      'driver_v2',
-      targetDateStr,
-      pts[0].lat.toFixed(4), pts[0].lon.toFixed(4),
-      q1Pt.lat.toFixed(4), q1Pt.lon.toFixed(4),
-      midPt.lat.toFixed(4), midPt.lon.toFixed(4),
-      q3Pt.lat.toFixed(4), q3Pt.lon.toFixed(4),
-      pts[pts.length - 1].lat.toFixed(4), pts[pts.length - 1].lon.toFixed(4),
-      pts.length
-    ].join('_');
-
+    var cacheKey = buildScanRouteCacheKey(pts, targetDateStr);
     if (scanRouteSessionCache[cacheKey]) {
       return scanRouteSessionCache[cacheKey];
+    }
+
+    var storedScan = storageGet('rt_' + cacheKey);
+    if (storedScan && typeof storedScan === 'object' && Array.isArray(storedScan.hazards)) {
+      scanRouteSessionCache[cacheKey] = storedScan;
+      return storedScan;
     }
 
     var bodyStr = JSON.stringify({
@@ -1532,7 +1703,7 @@ document.addEventListener('DOMContentLoaded', function () {
       enable_gee_fallback: true
     });
 
-    var coldTimer = setTimeout(function () {
+    var coldTimer = silent ? null : setTimeout(function () {
       if (token === routeSearchToken) {
         showLoadingPanel('Đang khởi động máy chủ dự báo và quét hành lang 30m (có thể mất 20–40 giây ở lần đầu)...', token);
       }
@@ -1552,7 +1723,7 @@ document.addEventListener('DOMContentLoaded', function () {
               headers: { 'Content-Type': 'application/json' },
               body: bodyStr
             },
-            75000,
+            100000,
             parentSignal
           );
           data = await res.json().catch(function () { return {}; });
@@ -1575,7 +1746,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
     } finally {
-      clearTimeout(coldTimer);
+      if (coldTimer) { clearTimeout(coldTimer); }
     }
 
     if (!res) {
@@ -1640,6 +1811,7 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     scanRouteSessionCache[cacheKey] = result;
+    storageSet('rt_' + cacheKey, result, targetDateStr);
     return result;
   }
 
@@ -1756,23 +1928,81 @@ document.addEventListener('DOMContentLoaded', function () {
     return ring;
   }
 
-  function buildValhallaExcludePolygons(avoidableHazards, dangerSegments) {
+  function getCachedProvinceHotspots(dateStr) {
+    if (!dateStr) { return null; }
+    if (Array.isArray(provinceHotspotsMemCache[dateStr])) {
+      return provinceHotspotsMemCache[dateStr];
+    }
+    var stored = storageGet('prov_' + dateStr);
+    if (stored && Array.isArray(stored.icons)) {
+      provinceHotspotsMemCache[dateStr] = stored.icons;
+      return stored.icons;
+    }
+    return null;
+  }
+
+  function loadProvinceHotspotsForRouting(dateStr, parentSignal, timeoutMs) {
+    var cached = getCachedProvinceHotspots(dateStr);
+    if (cached) {
+      return Promise.resolve(cached);
+    }
+    if (provinceHotspotsInFlight[dateStr]) {
+      return provinceHotspotsInFlight[dateStr];
+    }
+    var reqPromise = fetchWithTimeout(
+      API_BASE + '/api/province-hotspots?date=' + encodeURIComponent(dateStr),
+      {},
+      timeoutMs || 4000,
+      parentSignal
+    )
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || (data.status && data.status !== 'ok')) { return []; }
+        var iconsList = Array.isArray(data.icons)
+          ? data.icons
+          : (Array.isArray(data.layer_2_icons) ? data.layer_2_icons : []);
+        var provPack = {
+          icons: iconsList,
+          raw_hotspot_count: (data.raw_hotspot_count !== undefined && data.raw_hotspot_count !== null) ? Number(data.raw_hotspot_count) : null,
+          icon_count: (data.icon_count !== undefined && data.icon_count !== null) ? Number(data.icon_count) : iconsList.length,
+          extreme_count: (data.extreme_count !== undefined && data.extreme_count !== null) ? Number(data.extreme_count) : null,
+          high_count: (data.high_count !== undefined && data.high_count !== null) ? Number(data.high_count) : null,
+          meta_thresholds: data.meta_thresholds,
+          weather_summary: data.weather_summary,
+          source_mode: data.source_mode
+        };
+        provinceHotspotsMemCache[dateStr] = iconsList;
+        storageSet('prov_' + dateStr, provPack, dateStr);
+        return iconsList;
+      })
+      .catch(function () { return []; })
+      .finally(function () {
+        delete provinceHotspotsInFlight[dateStr];
+      });
+    provinceHotspotsInFlight[dateStr] = reqPromise;
+    return reqPromise;
+  }
+
+  function buildValhallaExcludePolygons(avoidableHazards, dangerSegments, provinceIcons) {
     var centers = [];
-    var MAX_POLYGONS = 14;
+    var MAX_PRIMARY_POLYGONS = 14;
+    var MAX_TOTAL_POLYGONS = 20;
     var DEDUP_M = 250;
     var POLY_RADIUS_M = 180;
 
-    function tryAddCenter(lat, lon) {
-      if (centers.length >= MAX_POLYGONS) { return; }
-      if (Number.isNaN(lat) || Number.isNaN(lon)) { return; }
-      if (state.start && haversineM(lat, lon, state.start.lat, state.start.lon) <= 500) { return; }
-      if (state.end && haversineM(lat, lon, state.end.lat, state.end.lon) <= 500) { return; }
+    function tryAddCenter(lat, lon, cap) {
+      if (centers.length >= cap) { return false; }
+      if (Number.isNaN(lat) || Number.isNaN(lon)) { return false; }
+      if (state.start && haversineM(lat, lon, state.start.lat, state.start.lon) <= 500) { return false; }
+      if (state.end && haversineM(lat, lon, state.end.lat, state.end.lon) <= 500) { return false; }
       var tooClose = centers.some(function (c) {
         return haversineM(lat, lon, c.lat, c.lon) < DEDUP_M;
       });
       if (!tooClose) {
         centers.push({ lat: lat, lon: lon });
+        return true;
       }
+      return false;
     }
 
     // 1. Ưu tiên khóa cứng tâm các điểm cảnh báo Đỏ trên tim đường (snapLat, snapLon)
@@ -1783,7 +2013,8 @@ document.addEventListener('DOMContentLoaded', function () {
       var h = sortedHazards[i];
       tryAddCenter(
         h.snapLat !== undefined ? Number(h.snapLat) : Number(h.lat),
-        h.snapLon !== undefined ? Number(h.snapLon) : Number(h.lon)
+        h.snapLon !== undefined ? Number(h.snapLon) : Number(h.lon),
+        MAX_PRIMARY_POLYGONS
       );
     }
 
@@ -1791,13 +2022,52 @@ document.addEventListener('DOMContentLoaded', function () {
     var redSegs = (dangerSegments || []).filter(function (s) {
       return s && s.level === 'very_high' && Array.isArray(s.coords) && s.coords.length >= 2;
     });
-    for (var s = 0; s < redSegs.length && centers.length < MAX_POLYGONS; s++) {
+    for (var s = 0; s < redSegs.length && centers.length < MAX_PRIMARY_POLYGONS; s++) {
       var sc = redSegs[s].coords;
       var sampleIdxs = [0, Math.floor(sc.length / 2), sc.length - 1];
-      for (var k = 0; k < sampleIdxs.length && centers.length < MAX_POLYGONS; k++) {
+      for (var k = 0; k < sampleIdxs.length && centers.length < MAX_PRIMARY_POLYGONS; k++) {
         var pt = sc[sampleIdxs[k]];
         if (pt && pt.length >= 2) {
-          tryAddCenter(Number(pt[0]), Number(pt[1]));
+          tryAddCenter(Number(pt[0]), Number(pt[1]), MAX_PRIMARY_POLYGONS);
+        }
+      }
+    }
+
+    // 3. PA 4: Bổ sung điểm nóng toàn tỉnh (/api/province-hotspots) nằm trong hành lang để né đa đèo ngay từ lượt đầu
+    if (Array.isArray(provinceIcons) && provinceIcons.length > 0 && state.start && state.end) {
+      var minLat = Math.min(state.start.lat, state.end.lat);
+      var maxLat = Math.max(state.start.lat, state.end.lat);
+      var minLon = Math.min(state.start.lon, state.end.lon);
+      var maxLon = Math.max(state.start.lon, state.end.lon);
+      var distKm = haversineM(state.start.lat, state.start.lon, state.end.lat, state.end.lon) / 1000;
+      var pad = Math.max(0.06, Math.min(0.22, distKm / 450));
+
+      var corridorHotspots = provinceIcons.filter(function (p) {
+        if (!p) { return false; }
+        var pLat = Number(p.lat);
+        var pLon = Number(p.lon);
+        if (Number.isNaN(pLat) || Number.isNaN(pLon)) { return false; }
+        if (pLat < minLat - pad || pLat > maxLat + pad || pLon < minLon - pad || pLon > maxLon + pad) {
+          return false;
+        }
+        var sev = (typeof p.severity === 'string') ? p.severity.trim().toLowerCase() : '';
+        var pPct = (p.prob_pct !== undefined && p.prob_pct !== null)
+          ? Number(p.prob_pct)
+          : (Number(p.prob) <= 1.0001 ? Number(p.prob) * 100 : Number(p.prob));
+        return sev === 'extreme' || (!Number.isNaN(pPct) && pPct >= 94);
+      }).sort(function (a, b) {
+        var aExt = (String(a.severity || '').toLowerCase() === 'extreme') ? 1 : 0;
+        var bExt = (String(b.severity || '').toLowerCase() === 'extreme') ? 1 : 0;
+        if (aExt !== bExt) { return bExt - aExt; }
+        var aP = Number(a.prob_pct !== undefined ? a.prob_pct : (a.prob || 0)) || 0;
+        var bP = Number(b.prob_pct !== undefined ? b.prob_pct : (b.prob || 0)) || 0;
+        return bP - aP;
+      });
+
+      var addedExtra = 0;
+      for (var ph = 0; ph < corridorHotspots.length && centers.length < MAX_TOTAL_POLYGONS && addedExtra < 6; ph++) {
+        if (tryAddCenter(Number(corridorHotspots[ph].lat), Number(corridorHotspots[ph].lon), MAX_TOTAL_POLYGONS)) {
+          addedExtra++;
         }
       }
     }
@@ -1944,11 +2214,21 @@ document.addEventListener('DOMContentLoaded', function () {
       return true;
     }
 
-    // Tầng 0 (Ưu tiên): Valhalla exclude_polygons — khóa cứng vùng sạt lở và tự tính đường tránh ngắn nhất trên đồ thị đường thật
-    var excludePolygons = buildValhallaExcludePolygons(avoidableHazards, primaryRoute.dangerSegments);
-    if (excludePolygons.length > 0) {
+    // Tầng 0 (Ưu tiên): Valhalla exclude_polygons — kết hợp điểm nóng toàn tỉnh (/api/province-hotspots) để né đa đèo ngay từ lượt đầu
+    var targetDateStr = getTargetScanDateStr();
+    var primaryPolygons = buildValhallaExcludePolygons(avoidableHazards, primaryRoute.dangerSegments, null);
+    var provIcons = getCachedProvinceHotspots(targetDateStr);
+    if (!provIcons && primaryPolygons.length > 0) {
+      provIcons = await loadProvinceHotspotsForRouting(targetDateStr, parentSignal, 3500);
+      if (token !== routeSearchToken) { return []; }
+    }
+    var combinedPolygons = (provIcons && provIcons.length > 0)
+      ? buildValhallaExcludePolygons(avoidableHazards, primaryRoute.dangerSegments, provIcons)
+      : primaryPolygons;
+
+    if (combinedPolygons.length > 0) {
       try {
-        var valhallaList = await fetchValhallaDetourRoutes(state.start, state.end, excludePolygons, parentSignal);
+        var valhallaList = await fetchValhallaDetourRoutes(state.start, state.end, combinedPolygons, parentSignal);
         if (token !== routeSearchToken) { return []; }
         for (var v = 0; v < valhallaList.length; v++) {
           tryPushCandidate(valhallaList[v], 'valhalla_avoid');
@@ -1958,8 +2238,21 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    // Tầng 1 (Dự phòng / bổ sung): Tuyến thay thế tự nhiên từ OSRM (alternatives=true)
-    if (cleanCandidates.length < 2) {
+    // Nếu né cả điểm nóng toàn tỉnh làm kín hết mọi đường đèo, thử lại Valhalla chỉ với vùng sạt của tuyến chính
+    if (cleanCandidates.length === 0 && combinedPolygons.length > primaryPolygons.length && primaryPolygons.length > 0) {
+      try {
+        var valhallaRetry = await fetchValhallaDetourRoutes(state.start, state.end, primaryPolygons, parentSignal);
+        if (token !== routeSearchToken) { return []; }
+        for (var vr = 0; vr < valhallaRetry.length; vr++) {
+          tryPushCandidate(valhallaRetry[vr], 'valhalla_avoid');
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') { throw e; }
+      }
+    }
+
+    // Tầng 1 (Dự phòng): Chỉ gọi OSRM khi Valhalla không trả về tuyến hợp lệ nào
+    if (cleanCandidates.length === 0) {
       try {
         var osrmList = await fetchOsrmRoutes([state.start, state.end], {
           alternatives: true,
@@ -1975,11 +2268,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    // Tầng 2 (Dự phòng): Các cặp đèo & trục quốc lộ tránh song song thực tế của Lâm Đồng mở rộng
-    if (cleanCandidates.length < 2 && hazards.length) {
+    // Tầng 2 (Dự phòng song song): Các cặp đèo & trục quốc lộ tránh song song thực tế của Lâm Đồng mở rộng
+    if (cleanCandidates.length === 0 && hazards.length) {
+      var passViaTargets = [];
       for (var pIdx = 0; pIdx < PASS_BYPASS_PAIRS.length; pIdx++) {
-        if (token !== routeSearchToken) { return []; }
-        if (cleanCandidates.length >= 3) { break; }
         var pair = PASS_BYPASS_PAIRS[pIdx];
         var hitsPass = hazards.some(function (h) {
           return haversineM(h.snapLat, h.snapLon, pair.from.lat, pair.from.lon) <= pair.from.radiusM;
@@ -1988,25 +2280,38 @@ document.addEventListener('DOMContentLoaded', function () {
 
         var viaList = Array.isArray(pair.vias) ? pair.vias : (pair.via ? [pair.via] : []);
         for (var vIdx = 0; vIdx < viaList.length; vIdx++) {
-          if (token !== routeSearchToken) { return []; }
-          if (cleanCandidates.length >= 3) { break; }
           var viaPt = viaList[vIdx];
           var viaNearHazard = hazards.some(function (h) {
             return haversineM(h.snapLat, h.snapLon, viaPt.lat, viaPt.lon) <= 500;
           });
-          if (viaNearHazard) { continue; }
-          try {
-            var passRoutes = await fetchOsrmRoutes([state.start, viaPt, state.end], {
-              alternatives: false,
-              withSteps: true,
-              signal: parentSignal
-            });
-            if (token !== routeSearchToken) { return []; }
-            if (passRoutes[0]) {
-              tryPushCandidate(passRoutes[0], 'pass_hub');
-            }
-          } catch (e) {
-            if (e && e.name === 'AbortError') { throw e; }
+          if (!viaNearHazard) {
+            passViaTargets.push(viaPt);
+          }
+        }
+      }
+
+      if (passViaTargets.length > 0) {
+        var passTasks = passViaTargets.map(function (viaPt) {
+          return fetchOsrmRoutes([state.start, viaPt, state.end], {
+            alternatives: false,
+            withSteps: true,
+            signal: parentSignal
+          }).then(function (passRoutes) {
+            return passRoutes && passRoutes[0] ? passRoutes[0] : null;
+          });
+        });
+        var passSettled = await Promise.allSettled(passTasks);
+        if (token !== routeSearchToken) { return []; }
+        if (parentSignal && parentSignal.aborted) {
+          var pAbErr = new Error('Aborted');
+          pAbErr.name = 'AbortError';
+          throw pAbErr;
+        }
+        for (var ps = 0; ps < passSettled.length; ps++) {
+          if (cleanCandidates.length >= 3) { break; }
+          var item = passSettled[ps];
+          if (item.status === 'fulfilled' && item.value) {
+            tryPushCandidate(item.value, 'pass_hub');
           }
         }
       }
@@ -2697,6 +3002,47 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  // PA 2 (Mức mạnh): Prefetch Valhalla + quét ngầm /api/scan-route cho tuyến tránh #1 ngay khi tuyến chính có cảnh báo Đỏ
+  function startDetourPrefetch(primaryRoute, token) {
+    abortDetourPrefetch();
+    if (!primaryRoute || !Array.isArray(primaryRoute.hazards) || !primaryRoute.hazards.length) {
+      return;
+    }
+    var targetDateStr = getTargetScanDateStr();
+    var pPts = preparePointsForScanRoute(primaryRoute.coords, 1500);
+    var pKey = buildScanRouteCacheKey(pPts, targetDateStr);
+    if (!pKey) { return; }
+
+    var pfCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var pfSignal = pfCtrl ? pfCtrl.signal : null;
+    var pf = {
+      key: pKey,
+      token: token,
+      controller: pfCtrl,
+      candidatesPromise: null,
+      scanPromises: {}
+    };
+    detourPrefetch = pf;
+
+    pf.candidatesPromise = findCleanDetourCandidates(primaryRoute, token, pfSignal)
+      .then(function (cands) {
+        if (detourPrefetch !== pf || token !== routeSearchToken || (pfSignal && pfSignal.aborted)) {
+          return [];
+        }
+        if (Array.isArray(cands) && cands.length > 0) {
+          var cand0 = cands[0];
+          var c0Pts = preparePointsForScanRoute(cand0.coords, 1500);
+          var c0Key = buildScanRouteCacheKey(c0Pts, targetDateStr);
+          if (c0Key && !pf.scanPromises[c0Key]) {
+            pf.scanPromises[c0Key] = scanRouteWithBackend(cand0.coords, token, pfSignal, { silent: true })
+              .catch(function () { return null; });
+          }
+        }
+        return Array.isArray(cands) ? cands : [];
+      })
+      .catch(function () { return []; });
+  }
+
   async function handleRerouteClick() {
     if (state.isBusy || !state.routes.length) { return; }
     var token = routeSearchToken;
@@ -2705,9 +3051,22 @@ document.addEventListener('DOMContentLoaded', function () {
     goBtn.disabled = true;
     showLoadingPanel('Đang tìm các tuyến tránh hợp lệ (lọc bỏ nhánh cụt & tối ưu thời gian)...', token);
 
+    var primary = state.routes[0];
+    var targetDateStr = getTargetScanDateStr();
+    var primaryKey = buildScanRouteCacheKey(preparePointsForScanRoute(primary.coords, 1500), targetDateStr);
+    var activePf = (detourPrefetch && detourPrefetch.key === primaryKey && detourPrefetch.token === token)
+      ? detourPrefetch
+      : null;
+
+    var onMainAbort = function () { abortDetourPrefetch(); };
+    if (activePf && signal && signal.addEventListener) {
+      signal.addEventListener('abort', onMainAbort, { once: true });
+    }
+
     try {
-      var primary = state.routes[0];
-      var candidates = await findCleanDetourCandidates(primary, token, signal);
+      var candidates = activePf
+        ? await activePf.candidatesPromise
+        : await findCleanDetourCandidates(primary, token, signal);
       if (token !== routeSearchToken) { return; }
 
       if (!candidates.length) {
@@ -2725,9 +3084,17 @@ document.addEventListener('DOMContentLoaded', function () {
       for (var cIdx = 0; cIdx < candidates.length; cIdx++) {
         if (token !== routeSearchToken) { return; }
         var cand = candidates[cIdx];
+        var candKey = buildScanRouteCacheKey(preparePointsForScanRoute(cand.coords, 1500), targetDateStr);
         showLoadingPanel('Đang quét 100% khúc cua tuyến tránh ' + (cIdx + 1) + '/' + candidates.length + ' (' + formatDuration(cand.durationS) + ')...', token);
 
-        var scanRes = await scanRouteWithBackend(cand.coords, token, signal);
+        var scanRes = null;
+        if (activePf && candKey && activePf.scanPromises[candKey]) {
+          scanRes = await activePf.scanPromises[candKey];
+          if (token !== routeSearchToken || (signal && signal.aborted)) { return; }
+        }
+        if (!scanRes) {
+          scanRes = await scanRouteWithBackend(cand.coords, token, signal);
+        }
         if (token !== routeSearchToken || !scanRes) { return; }
 
         var routeObj = {
@@ -2748,15 +3115,14 @@ document.addEventListener('DOMContentLoaded', function () {
         };
         evaluatedDetours.push(routeObj);
 
+        // PA 1: Dừng sớm ngay khi tìm thấy tuyến tránh sạch điểm Đỏ (không chờ quét thêm tuyến #2, #3)
         if (scanRes.hazards.length === 0) {
-          if (!bestNoRedRoute || computeRouteSafetyTimeScore(routeObj) < computeRouteSafetyTimeScore(bestNoRedRoute)) {
-            bestNoRedRoute = routeObj;
-          }
-          if ((scanRes.dangerSegments || []).length === 0) {
-            break;
-          }
+          bestNoRedRoute = routeObj;
+          break;
         }
       }
+
+      abortDetourPrefetch();
 
       if (bestNoRedRoute) {
         state.routes = [bestNoRedRoute];
@@ -2780,6 +3146,9 @@ document.addEventListener('DOMContentLoaded', function () {
       infoCard.innerHTML = '<p style="margin:0;font-size:13px;color:#b91c1c;font-weight:600;">⚠️ ' + escapeHtml(err.message || 'Không thể quét tuyến tránh lúc này.') + '</p>';
       infoCard.classList.add('is-open');
     } finally {
+      if (activePf && signal && signal.removeEventListener) {
+        signal.removeEventListener('abort', onMainAbort);
+      }
       if (token === routeSearchToken) {
         state.isBusy = false;
         goBtn.disabled = false;
@@ -2790,23 +3159,37 @@ document.addEventListener('DOMContentLoaded', function () {
   async function startRouteSearch() {
     if (state.isBusy) { return; }
     closeSuggest();
+    abortDetourPrefetch();
 
     var token = ++routeSearchToken;
     var signal = resetActiveAbortController();
 
+    // PA 1: Chạy geocode Điểm đi & Điểm đến song song thay vì nối tiếp
+    var geocodeTasks = [];
     if (!state.start && startInput.value.trim()) {
-      try {
-        var sList = await fetchGeocode(startInput.value.trim());
-        if (token !== routeSearchToken) { return; }
-        if (sList.length) { setEndpoint('start', sList[0].lat, sList[0].lon, sList[0].label); }
-      } catch (e) {}
+      geocodeTasks.push(
+        fetchGeocode(startInput.value.trim())
+          .then(function (sList) {
+            if (token === routeSearchToken && sList.length) {
+              setEndpoint('start', sList[0].lat, sList[0].lon, sList[0].label);
+            }
+          })
+          .catch(function () {})
+      );
     }
     if (!state.end && endInput.value.trim()) {
-      try {
-        var eList = await fetchGeocode(endInput.value.trim());
-        if (token !== routeSearchToken) { return; }
-        if (eList.length) { setEndpoint('end', eList[0].lat, eList[0].lon, eList[0].label); }
-      } catch (e) {}
+      geocodeTasks.push(
+        fetchGeocode(endInput.value.trim())
+          .then(function (eList) {
+            if (token === routeSearchToken && eList.length) {
+              setEndpoint('end', eList[0].lat, eList[0].lon, eList[0].label);
+            }
+          })
+          .catch(function () {})
+      );
+    }
+    if (geocodeTasks.length) {
+      await Promise.all(geocodeTasks);
     }
 
     if (token !== routeSearchToken) { return; }
@@ -2870,6 +3253,9 @@ document.addEventListener('DOMContentLoaded', function () {
       if (primaryRoute.hazards.length > 0 || primaryRoute.dangerSegments.length > 0) {
         state.selectedHazardIdx = 0;
         renderHazardDetailPanel(primaryRoute, 0);
+        if (primaryRoute.hazards.length > 0) {
+          startDetourPrefetch(primaryRoute, token);
+        }
       } else {
         renderSafePanel(primaryRoute, false);
       }
