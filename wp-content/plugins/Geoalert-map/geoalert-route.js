@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
     'https://router.project-osrm.org/route/v1/driving',
     'https://routing.openstreetmap.de/routed-car/route/v1/driving'
   ];
+  var VALHALLA_ROUTE_URL = 'https://valhalla1.openstreetmap.de/route';
   var DANGER_THRESHOLD = 85; // Ngưỡng Cảnh báo Đỏ theo chuẩn V9.5e (>= 85%)
   var HAZARD_SEGMENT_RADIUS_M = 400; // Tô màu đoạn đường lân cận điểm cảnh báo trên tuyến
 
@@ -1703,7 +1704,216 @@ document.addEventListener('DOMContentLoaded', function () {
     return { dLat: dLat, dLon: dLon };
   }
 
-  // --- BỘ TÌM TUYẾN THAY THẾ THÔNG MINH (SẠCH HÌNH HỌC, PHỦ ĐỦ CÁC ĐÈO LÂM ĐỒNG, TỐI ƯU THỜI GIAN & AN TOÀN) ---
+  // --- ĐỊNH TUYẾN TRÁNH VÙNG NGUY HIỂM ĐỘNG BẰNG VALHALLA (exclude_polygons, TỰ FALLBACK OSRM) ---
+  function decodePolyline6(encoded) {
+    if (!encoded || typeof encoded !== 'string') { return []; }
+    var coords = [];
+    var index = 0;
+    var len = encoded.length;
+    var lat = 0;
+    var lon = 0;
+
+    while (index < len) {
+      var b, shift = 0, result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && index < len);
+      var dlat = (result & 1) ? ~(result >> 1) : (result >> 1);
+      lat += dlat;
+      if (index >= len) { break; }
+
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.charCodeAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20 && index < len);
+      var dlon = (result & 1) ? ~(result >> 1) : (result >> 1);
+      lon += dlon;
+
+      coords.push([lat / 1e6, lon / 1e6]);
+    }
+    return coords;
+  }
+
+  function buildOctagonPolygonLonLat(centerLat, centerLon, radiusM) {
+    var ring = [];
+    var sides = 8;
+    var cosLat = Math.max(Math.cos(centerLat * Math.PI / 180), 0.2);
+    var dLat = radiusM / 111320;
+    var dLon = radiusM / (111320 * cosLat);
+    for (var i = 0; i < sides; i++) {
+      var ang = (2 * Math.PI * i) / sides;
+      ring.push([
+        Number((centerLon + Math.cos(ang) * dLon).toFixed(6)),
+        Number((centerLat + Math.sin(ang) * dLat).toFixed(6))
+      ]);
+    }
+    ring.push(ring[0]);
+    return ring;
+  }
+
+  function buildValhallaExcludePolygons(avoidableHazards, dangerSegments) {
+    var centers = [];
+    var MAX_POLYGONS = 14;
+    var DEDUP_M = 250;
+    var POLY_RADIUS_M = 180;
+
+    function tryAddCenter(lat, lon) {
+      if (centers.length >= MAX_POLYGONS) { return; }
+      if (Number.isNaN(lat) || Number.isNaN(lon)) { return; }
+      if (state.start && haversineM(lat, lon, state.start.lat, state.start.lon) <= 500) { return; }
+      if (state.end && haversineM(lat, lon, state.end.lat, state.end.lon) <= 500) { return; }
+      var tooClose = centers.some(function (c) {
+        return haversineM(lat, lon, c.lat, c.lon) < DEDUP_M;
+      });
+      if (!tooClose) {
+        centers.push({ lat: lat, lon: lon });
+      }
+    }
+
+    // 1. Ưu tiên khóa cứng tâm các điểm cảnh báo Đỏ trên tim đường (snapLat, snapLon)
+    var sortedHazards = (avoidableHazards || []).slice().sort(function (a, b) {
+      return (Number(b.probPct) || 0) - (Number(a.probPct) || 0);
+    });
+    for (var i = 0; i < sortedHazards.length; i++) {
+      var h = sortedHazards[i];
+      tryAddCenter(
+        h.snapLat !== undefined ? Number(h.snapLat) : Number(h.lat),
+        h.snapLon !== undefined ? Number(h.snapLon) : Number(h.lon)
+      );
+    }
+
+    // 2. Bổ sung các điểm đại diện dọc cung đường Đỏ đậm (very_high >= 92%) để tránh rẽ cắt vào giữa đoạn sạt
+    var redSegs = (dangerSegments || []).filter(function (s) {
+      return s && s.level === 'very_high' && Array.isArray(s.coords) && s.coords.length >= 2;
+    });
+    for (var s = 0; s < redSegs.length && centers.length < MAX_POLYGONS; s++) {
+      var sc = redSegs[s].coords;
+      var sampleIdxs = [0, Math.floor(sc.length / 2), sc.length - 1];
+      for (var k = 0; k < sampleIdxs.length && centers.length < MAX_POLYGONS; k++) {
+        var pt = sc[sampleIdxs[k]];
+        if (pt && pt.length >= 2) {
+          tryAddCenter(Number(pt[0]), Number(pt[1]));
+        }
+      }
+    }
+
+    return centers.map(function (c) {
+      return buildOctagonPolygonLonLat(c.lat, c.lon, POLY_RADIUS_M);
+    });
+  }
+
+  function convertValhallaTripToRoute(trip) {
+    if (!trip || !Array.isArray(trip.legs) || !trip.legs.length) { return null; }
+    var fullCoords = [];
+    var mappedLegs = [];
+
+    for (var l = 0; l < trip.legs.length; l++) {
+      var leg = trip.legs[l];
+      var legCoords = decodePolyline6(leg && leg.shape);
+      for (var c = 0; c < legCoords.length; c++) {
+        if (fullCoords.length > 0 && c === 0) {
+          var prev = fullCoords[fullCoords.length - 1];
+          if (haversineM(prev[0], prev[1], legCoords[0][0], legCoords[0][1]) < 5) {
+            continue;
+          }
+        }
+        fullCoords.push(legCoords[c]);
+      }
+
+      var maneuvers = Array.isArray(leg && leg.maneuvers) ? leg.maneuvers : [];
+      var steps = maneuvers.map(function (m) {
+        var mType = Number(m && m.type);
+        var isUturn = (mType === 12 || mType === 13);
+        return {
+          distance: (Number(m && m.length) || 0) * 1000,
+          duration: Number(m && m.time) || 0,
+          maneuver: { type: isUturn ? 'uturn' : 'turn' }
+        };
+      });
+
+      mappedLegs.push({
+        distance: (Number(leg && leg.summary && leg.summary.length) || 0) * 1000,
+        duration: Number(leg && leg.summary && leg.summary.time) || 0,
+        steps: steps
+      });
+    }
+
+    if (fullCoords.length < 2) { return null; }
+    var distM = (Number(trip.summary && trip.summary.length) || 0) * 1000;
+    var durS = Number(trip.summary && trip.summary.time) || 0;
+    if (distM <= 0 || durS <= 0) { return null; }
+
+    return {
+      coords: fullCoords,
+      distanceM: distM,
+      durationS: durS,
+      legs: mappedLegs
+    };
+  }
+
+  async function fetchValhallaDetourRoutes(startPt, endPt, excludePolygons, parentSignal) {
+    if (!startPt || !endPt || !Array.isArray(excludePolygons) || !excludePolygons.length) {
+      return [];
+    }
+
+    var payload = {
+      locations: [
+        { lat: Number(startPt.lat), lon: Number(startPt.lon) },
+        { lat: Number(endPt.lat), lon: Number(endPt.lon) }
+      ],
+      costing: 'auto',
+      costing_options: {
+        auto: {
+          use_tracks: 0,
+          use_ferry: 0,
+          service_penalty: 30,
+          alley_factor: 5
+        }
+      },
+      exclude_polygons: excludePolygons,
+      alternates: 2,
+      units: 'kilometers',
+      directions_options: {
+        units: 'kilometers'
+      }
+    };
+
+    var res = await fetchWithTimeout(
+      VALHALLA_ROUTE_URL,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      },
+      10000,
+      parentSignal
+    );
+
+    if (!res.ok) { return []; }
+    var data = await res.json().catch(function () { return null; });
+    if (!data) { return []; }
+
+    var out = [];
+    if (data.trip) {
+      var mainAlt = convertValhallaTripToRoute(data.trip);
+      if (mainAlt) { out.push(mainAlt); }
+    }
+    if (Array.isArray(data.alternates)) {
+      for (var i = 0; i < data.alternates.length; i++) {
+        var altTrip = data.alternates[i] && data.alternates[i].trip;
+        var mapped = convertValhallaTripToRoute(altTrip);
+        if (mapped) { out.push(mapped); }
+      }
+    }
+    return out;
+  }
+
+  // --- BỘ TÌM TUYẾN THAY THẾ THÔNG MINH (ƯU TIÊN VALHALLA exclude_polygons + FALLBACK OSRM) ---
   async function findCleanDetourCandidates(primaryRoute, token, parentSignal) {
     var hazards = primaryRoute.hazards || [];
     // Bỏ qua các điểm cảnh báo nằm sát điểm đi/đến (< 500 m) vì không thể tránh bằng việc đổi tuyến
@@ -1716,7 +1926,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function tryPushCandidate(rt, sourceTag) {
       if (!rt || !Array.isArray(rt.coords) || rt.coords.length < 2) { return false; }
-      if (avoidableHazards.length && routePassesNearHazards(rt.coords, avoidableHazards, 260)) { return false; }
+      var minHazardClearM = (sourceTag === 'valhalla_avoid') ? 150 : 260;
+      if (avoidableHazards.length && routePassesNearHazards(rt.coords, avoidableHazards, minHazardClearM)) { return false; }
       if (!isDistinctRoute(primaryRoute.coords, rt.coords)) { return false; }
 
       var quality = analyzeRouteGeometryQuality(rt, primaryRoute);
@@ -1733,23 +1944,39 @@ document.addEventListener('DOMContentLoaded', function () {
       return true;
     }
 
-    // Tầng 1: Tuyến thay thế tự nhiên từ OSRM (alternatives=true)
-    try {
-      var osrmList = await fetchOsrmRoutes([state.start, state.end], {
-        alternatives: true,
-        withSteps: true,
-        signal: parentSignal
-      });
-      if (token !== routeSearchToken) { return []; }
-      for (var i = 0; i < osrmList.length; i++) {
-        tryPushCandidate(osrmList[i], 'osrm_natural');
+    // Tầng 0 (Ưu tiên): Valhalla exclude_polygons — khóa cứng vùng sạt lở và tự tính đường tránh ngắn nhất trên đồ thị đường thật
+    var excludePolygons = buildValhallaExcludePolygons(avoidableHazards, primaryRoute.dangerSegments);
+    if (excludePolygons.length > 0) {
+      try {
+        var valhallaList = await fetchValhallaDetourRoutes(state.start, state.end, excludePolygons, parentSignal);
+        if (token !== routeSearchToken) { return []; }
+        for (var v = 0; v < valhallaList.length; v++) {
+          tryPushCandidate(valhallaList[v], 'valhalla_avoid');
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') { throw e; }
       }
-    } catch (e) {
-      if (e && e.name === 'AbortError') { throw e; }
     }
 
-    // Tầng 2: Các cặp đèo & trục quốc lộ tránh song song thực tế của Lâm Đồng mở rộng
-    if (cleanCandidates.length < 3 && hazards.length) {
+    // Tầng 1 (Dự phòng / bổ sung): Tuyến thay thế tự nhiên từ OSRM (alternatives=true)
+    if (cleanCandidates.length < 2) {
+      try {
+        var osrmList = await fetchOsrmRoutes([state.start, state.end], {
+          alternatives: true,
+          withSteps: true,
+          signal: parentSignal
+        });
+        if (token !== routeSearchToken) { return []; }
+        for (var i = 0; i < osrmList.length; i++) {
+          tryPushCandidate(osrmList[i], 'osrm_natural');
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') { throw e; }
+      }
+    }
+
+    // Tầng 2 (Dự phòng): Các cặp đèo & trục quốc lộ tránh song song thực tế của Lâm Đồng mở rộng
+    if (cleanCandidates.length < 2 && hazards.length) {
       for (var pIdx = 0; pIdx < PASS_BYPASS_PAIRS.length; pIdx++) {
         if (token !== routeSearchToken) { return []; }
         if (cleanCandidates.length >= 3) { break; }
@@ -1785,8 +2012,8 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    // Tầng 3: Dùng via-point vuông góc hướng tuyến cục bộ với biên độ đủ rộng để chạm quốc lộ song song
-    if (cleanCandidates.length < 2 && hazards.length) {
+    // Tầng 3 (Dự phòng cuối): Chỉ dùng via-point vuông góc khi Valhalla và các tầng OSRM trên đều không tìm được tuyến tránh
+    if (cleanCandidates.length === 0 && hazards.length) {
       var topH = hazards.slice().sort(function (a, b) { return b.probPct - a.probPct; })[0];
       var tangent = getLocalTangentAtHazard(primaryRoute.coords, topH);
       var cosLat = Math.cos(topH.snapLat * Math.PI / 180) || 1;
