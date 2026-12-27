@@ -2245,7 +2245,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   async function fetchValhallaDetourRoutes(startPt, endPt, excludePolygons, parentSignal) {
-    if (!startPt || !endPt || !Array.isArray(excludePolygons) || !excludePolygons.length) {
+    if (!startPt || !endPt) {
       return [];
     }
 
@@ -2263,13 +2263,15 @@ document.addEventListener('DOMContentLoaded', function () {
           alley_factor: 5
         }
       },
-      exclude_polygons: excludePolygons,
       alternates: 2,
       units: 'kilometers',
       directions_options: {
         units: 'kilometers'
       }
     };
+    if (Array.isArray(excludePolygons) && excludePolygons.length > 0) {
+      payload.exclude_polygons = excludePolygons;
+    }
 
     var res = await fetchWithTimeout(
       VALHALLA_ROUTE_URL,
@@ -2324,7 +2326,11 @@ document.addEventListener('DOMContentLoaded', function () {
     function tryPushCandidate(rt, sourceTag, hazardsToCheck) {
       if (!rt || !Array.isArray(rt.coords) || rt.coords.length < 2) { return false; }
       var activeCheckHazards = Array.isArray(hazardsToCheck) ? hazardsToCheck : avoidableHazards;
-      var minHazardClearM = (sourceTag === 'valhalla_avoid' || sourceTag === 'valhalla_extreme_fallback') ? 65 : 220;
+      var minHazardClearM = (sourceTag === 'valhalla_tight_avoid')
+        ? 38
+        : ((sourceTag === 'valhalla_avoid' || sourceTag === 'valhalla_extreme_fallback')
+          ? 65
+          : (sourceTag === 'valhalla_natural' ? 100 : 220));
       if (activeCheckHazards.length && routePassesNearHazards(rt.coords, activeCheckHazards, minHazardClearM)) { return false; }
       if (!isDistinctRoute(primaryRoute.coords, rt.coords)) { return false; }
 
@@ -2404,7 +2410,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
     } else {
-      // VÒNG 1 (Né cục bộ trước — giải Vấn đề 2): đa giác 75m chỉ trên điểm Đỏ của Tuyến 1 để giữ trục chính và rẽ đèo kế bên
+      // VÒNG 1 (Multi-tier Valhalla gọn nhẹ): gọi song song Tầng 1 tự nhiên (không vùng cấm) + Né cục bộ 75m
       var localPolygons = buildValhallaExcludePolygons(avoidableHazards, primaryRoute.dangerSegments, null, {
         startPt: startPt,
         endPt: endPt,
@@ -2414,18 +2420,59 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       if (localPolygons.length > 0) {
-        try {
-          var valhallaList = await fetchValhallaDetourRoutes(startPt, endPt, localPolygons, parentSignal);
-          if (token !== routeSearchToken) { return []; }
-          for (var v = 0; v < valhallaList.length; v++) {
-            tryPushCandidate(valhallaList[v], 'valhalla_avoid', avoidableHazards);
+        var tierTasks = [
+          fetchValhallaDetourRoutes(startPt, endPt, localPolygons, parentSignal),
+          fetchValhallaDetourRoutes(startPt, endPt, null, parentSignal)
+        ];
+        var tierSettled = await Promise.allSettled(tierTasks);
+        if (token !== routeSearchToken) { return []; }
+        if (parentSignal && parentSignal.aborted) {
+          var tAbErr = new Error('Aborted');
+          tAbErr.name = 'AbortError';
+          throw tAbErr;
+        }
+        if (tierSettled[0].status === 'fulfilled' && Array.isArray(tierSettled[0].value)) {
+          for (var v = 0; v < tierSettled[0].value.length; v++) {
+            tryPushCandidate(tierSettled[0].value[v], 'valhalla_avoid', avoidableHazards);
           }
-        } catch (e) {
-          if (e && e.name === 'AbortError') { throw e; }
+        }
+        if (tierSettled[1].status === 'fulfilled' && Array.isArray(tierSettled[1].value)) {
+          for (var vn = 0; vn < tierSettled[1].value.length; vn++) {
+            tryPushCandidate(tierSettled[1].value[vn], 'valhalla_natural', avoidableHazards);
+          }
         }
       }
 
-      // Hạ ngưỡng Fallback (Risk-Aware): nếu chặn hết điểm >=92% bị kín đường, hạ xuống chỉ chặn điểm cực đoan (extreme >=96%)
+      // Nấc dự phòng bán kính siêu gọn 45m: kích hoạt khi 75m bị kín đường hoặc chỉ ra tuyến vòng quá xa (> +45% và >= +15 phút)
+      var pDurS = Number(primaryRoute.durationS) || 0;
+      var fastestCandDur = cleanCandidates.length
+        ? Math.min.apply(null, cleanCandidates.map(function (c) { return Number(c.durationS) || Infinity; }))
+        : Infinity;
+      var needTightPass = (cleanCandidates.length === 0)
+        || (pDurS > 0 && fastestCandDur > pDurS * 1.45 && fastestCandDur > pDurS + 900);
+
+      if (needTightPass && avoidableHazards.length > 0) {
+        var tightPolygons = buildValhallaExcludePolygons(avoidableHazards, primaryRoute.dangerSegments, null, {
+          startPt: startPt,
+          endPt: endPt,
+          polyRadiusM: 45,
+          dedupM: 120,
+          maxPrimary: 14
+        });
+        if (tightPolygons.length > 0) {
+          try {
+            var tightList = await fetchValhallaDetourRoutes(startPt, endPt, tightPolygons, parentSignal);
+            if (token !== routeSearchToken) { return []; }
+            for (var tg = 0; tg < tightList.length; tg++) {
+              tryPushCandidate(tightList[tg], 'valhalla_tight_avoid', avoidableHazards);
+            }
+          } catch (e) {
+            if (e && e.name === 'AbortError') { throw e; }
+          }
+        }
+      }
+
+      // Hạ ngưỡng Fallback (Risk-Aware): nếu chặn hết điểm >=92% vẫn kín đường, hạ xuống chỉ chặn điểm cực đoan (extreme >=96%, bán kính 50m)
       if (cleanCandidates.length === 0 && avoidableHazards.length > 0) {
         var extremeHazards = avoidableHazards.filter(function (h) {
           return Boolean(h.isExtreme) || String(h.severity || '').toLowerCase() === 'extreme' || Number(h.probPct) >= 96;
@@ -2434,8 +2481,8 @@ document.addEventListener('DOMContentLoaded', function () {
           var extremePolygons = buildValhallaExcludePolygons(extremeHazards, null, null, {
             startPt: startPt,
             endPt: endPt,
-            polyRadiusM: 75,
-            dedupM: 180,
+            polyRadiusM: 50,
+            dedupM: 140,
             maxPrimary: 12
           });
           if (extremePolygons.length > 0) {
