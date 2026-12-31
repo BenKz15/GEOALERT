@@ -2,8 +2,8 @@
   "schema_version": "v95e-v3",
   "backend_cache_version": "v13",
   "version": "daily-cache-3",
-  "date": "2026-12-31",
-  "generated_at": "2026-12-31T02:54:59.675Z",
+  "date": "2027-01-01",
+  "generated_at": "2026-12-31T18:02:45.512Z",
   "province_hotspots": {
     "icons": [],
     "raw_hotspot_count": 0,
@@ -18,24 +18,24 @@
       "l3_rain_floor_rule": "1d>=35mm | 3d>=60mm | (15d>=180mm & 3d>=35mm)",
       "mode": "stratified_0.10deg_rain_floor_extreme_priority_v13"
     },
-    "weather_summary": "Thời tiết khô ráo hoặc mưa cục bộ dưới ngưỡng kích hoạt điểm nóng toàn tỉnh (mưa 3 ngày tối đa 3.8 mm, 15 ngày 340.7 mm; 0 điểm nóng ưu tiên).",
+    "weather_summary": "Thời tiết khô ráo hoặc mưa cục bộ dưới ngưỡng kích hoạt điểm nóng toàn tỉnh (mưa 3 ngày tối đa 7.5 mm, 15 ngày 339.2 mm; 0 điểm nóng ưu tiên).",
     "source_mode": "forecast"
   },
   "points": {
-    "11.9393_108.4616_2026-12-31": {
+    "11.9393_108.4616_2027-01-01": {
       "lat": 11.939272,
       "lon": 108.461561,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "radius_m": 1000,
       "area_km2": 3.14,
       "is_water": false,
       "data_status": "ok",
-      "prob_point": 0.0229,
-      "std_point": 0.0061,
-      "prob_point_pct": 2.3,
+      "prob_point": 0.0206,
+      "std_point": 0.0056,
+      "prob_point_pct": 2.1,
       "std_point_pct": 0.6,
-      "prob_max_radius": 0.0236,
-      "prob_max_radius_pct": 2.4,
+      "prob_max_radius": 0.0211,
+      "prob_max_radius_pct": 2.1,
       "risk_level": "Thấp",
       "tier_code": "green",
       "tier_v95": {
@@ -49,9 +49,9 @@
       "is_priority_hotspot": false,
       "recommendation": "Nguy cơ theo dữ liệu vệ tinh hiện ở mức thấp (< 55%, ẩn trên bản đồ). Lưu ý DEM 30m không thấy vết nứt tường chắn nhân tạo — vẫn cần quan sát trực tiếp khi mưa lớn.",
       "max_in_radius": {
-        "prob": 0.0236,
-        "prob_pct": 2.4,
-        "std_pct": 0.7,
+        "prob": 0.0211,
+        "prob_pct": 2.1,
+        "std_pct": 0.6,
         "risk_level": "Thấp",
         "tier_code": "green",
         "lat": 11.934163,
@@ -73,36 +73,36 @@
         "slope_max_deg": 36.6,
         "relief_150m": 82.6,
         "log_upa": 5.5,
-        "rain_1d_mm": 0.2,
-        "rain_3d_mm": 1.4,
-        "rain_15d_mm": 7,
-        "soil_moisture_pct": 41.1,
-        "sm_sat_pct": 74.1,
+        "rain_1d_mm": 0,
+        "rain_3d_mm": 0.4,
+        "rain_15d_mm": 6.8,
+        "soil_moisture_pct": 40.9,
+        "sm_sat_pct": 73.4,
         "ndvi": 0.79
       },
       "xai_method": "exact_group_shapley_v95e",
       "contributions": {
-        "slope": 84,
+        "slope": 88,
         "rain_15d": 1,
-        "rain_3d": 13,
+        "rain_3d": 9,
         "soil_moisture": 2
       },
       "why_factors": [
         {
           "key": "slope",
           "label": "Địa mạo 30m (Slope_Eff + Chênh cao + Tụ thủy)",
-          "contribution_pct": 84,
-          "shapley_pp": 1.93,
+          "contribution_pct": 88,
+          "shapley_pp": 1.81,
           "value": 28.2,
           "unit": "°"
         },
         {
           "key": "rain_3d",
           "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
-          "contribution_pct": 13,
-          "shapley_pp": 0.31,
-          "value": 1.4,
-          "rain_1d_value": 0.2,
+          "contribution_pct": 9,
+          "shapley_pp": 0.19,
+          "value": 0.4,
+          "rain_1d_value": 0,
           "unit": "mm"
         },
         {
@@ -110,7 +110,7 @@
           "label": "Độ bão hòa ẩm đất sâu (SM_Sat 0–100 cm)",
           "contribution_pct": 2,
           "shapley_pp": 0.03,
-          "value": 74.1,
+          "value": 73.4,
           "unit": "%"
         },
         {
@@ -118,11 +118,11 @@
           "label": "Mưa tích lũy nền 15 ngày (4 lát API)",
           "contribution_pct": 1,
           "shapley_pp": 0.02,
-          "value": 7,
+          "value": 6.8,
           "unit": "mm"
         }
       ],
-      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.3%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 28.2°, chênh cao 83 m) (+1.9 điểm %, chiếm 84%) và mưa kích hoạt 1–3 ngày (0.2 / 1.4 mm) (+0.3 điểm %, chiếm 13%). NDVI = 0.79 (tán rừng / thực vật dày) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
+      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.1%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 28.2°, chênh cao 83 m) (+1.8 điểm %, chiếm 88%) và mưa kích hoạt 1–3 ngày (0.0 / 0.4 mm) (+0.2 điểm %, chiếm 9%). NDVI = 0.79 (tán rừng / thực vật dày) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
       "surface_context": {
         "key": "ndvi",
         "label": "Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài 9 biến AI V9.5e)",
@@ -134,22 +134,22 @@
       },
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "source_mode": "forecast",
-      "updated_at": "2026-12-31T09:54:11.774176+07:00"
+      "updated_at": "2027-01-01T01:01:35.187556+07:00"
     },
-    "11.8970_108.4516_2026-12-31": {
+    "11.8970_108.4516_2027-01-01": {
       "lat": 11.89695,
       "lon": 108.451639,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "radius_m": 1000,
       "area_km2": 3.14,
       "is_water": false,
       "data_status": "ok",
-      "prob_point": 0.0258,
-      "std_point": 0.0073,
-      "prob_point_pct": 2.6,
-      "std_point_pct": 0.7,
-      "prob_max_radius": 0.0354,
-      "prob_max_radius_pct": 3.5,
+      "prob_point": 0.0192,
+      "std_point": 0.0048,
+      "prob_point_pct": 1.9,
+      "std_point_pct": 0.5,
+      "prob_max_radius": 0.0262,
+      "prob_max_radius_pct": 2.6,
       "risk_level": "Thấp",
       "tier_code": "green",
       "tier_v95": {
@@ -163,9 +163,9 @@
       "is_priority_hotspot": false,
       "recommendation": "Nguy cơ theo dữ liệu vệ tinh hiện ở mức thấp (< 55%, ẩn trên bản đồ). Lưu ý DEM 30m không thấy vết nứt tường chắn nhân tạo — vẫn cần quan sát trực tiếp khi mưa lớn.",
       "max_in_radius": {
-        "prob": 0.0354,
-        "prob_pct": 3.5,
-        "std_pct": 1.1,
+        "prob": 0.0262,
+        "prob_pct": 2.6,
+        "std_pct": 0.8,
         "risk_level": "Thấp",
         "tier_code": "green",
         "lat": 11.898321,
@@ -187,56 +187,56 @@
         "slope_max_deg": 46.2,
         "relief_150m": 161.2,
         "log_upa": 5.17,
-        "rain_1d_mm": 0.2,
-        "rain_3d_mm": 1.4,
-        "rain_15d_mm": 4.8,
-        "soil_moisture_pct": 40.9,
-        "sm_sat_pct": 73.4,
+        "rain_1d_mm": 0,
+        "rain_3d_mm": 0.2,
+        "rain_15d_mm": 4.6,
+        "soil_moisture_pct": 40.6,
+        "sm_sat_pct": 72.6,
         "ndvi": 0.45
       },
       "xai_method": "exact_group_shapley_v95e",
       "contributions": {
-        "slope": 85,
-        "rain_15d": 0,
-        "rain_3d": 14,
+        "slope": 97,
+        "rain_15d": 1,
+        "rain_3d": 1,
         "soil_moisture": 1
       },
       "why_factors": [
         {
           "key": "slope",
           "label": "Địa mạo 30m (Slope_Eff + Chênh cao + Tụ thủy)",
-          "contribution_pct": 85,
-          "shapley_pp": 2.18,
+          "contribution_pct": 97,
+          "shapley_pp": 1.86,
           "value": 30.2,
           "unit": "°"
-        },
-        {
-          "key": "rain_3d",
-          "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
-          "contribution_pct": 14,
-          "shapley_pp": 0.35,
-          "value": 1.4,
-          "rain_1d_value": 0.2,
-          "unit": "mm"
         },
         {
           "key": "soil_moisture",
           "label": "Độ bão hòa ẩm đất sâu (SM_Sat 0–100 cm)",
           "contribution_pct": 1,
           "shapley_pp": 0.03,
-          "value": 73.4,
+          "value": 72.6,
           "unit": "%"
+        },
+        {
+          "key": "rain_3d",
+          "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
+          "contribution_pct": 1,
+          "shapley_pp": 0.02,
+          "value": 0.2,
+          "rain_1d_value": 0,
+          "unit": "mm"
         },
         {
           "key": "rain_15d",
           "label": "Mưa tích lũy nền 15 ngày (4 lát API)",
-          "contribution_pct": 0,
+          "contribution_pct": 1,
           "shapley_pp": 0.01,
-          "value": 4.8,
+          "value": 4.6,
           "unit": "mm"
         }
       ],
-      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.6%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 30.2°, chênh cao 161 m) (+2.2 điểm %, chiếm 85%) và mưa kích hoạt 1–3 ngày (0.2 / 1.4 mm) (+0.3 điểm %, chiếm 14%). NDVI = 0.45 (thảm phủ thưa / đất canh tác) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
+      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 1.9%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 30.2°, chênh cao 161 m) (+1.9 điểm %, chiếm 97%) và độ bão hòa ẩm đất sâu (SM_Sat = 73%) (+0.0 điểm %, chiếm 1%). NDVI = 0.45 (thảm phủ thưa / đất canh tác) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
       "surface_context": {
         "key": "ndvi",
         "label": "Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài 9 biến AI V9.5e)",
@@ -248,22 +248,22 @@
       },
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "source_mode": "forecast",
-      "updated_at": "2026-12-31T09:54:14.777058+07:00"
+      "updated_at": "2027-01-01T01:01:37.488665+07:00"
     },
-    "11.9046_108.4632_2026-12-31": {
+    "11.9046_108.4632_2027-01-01": {
       "lat": 11.904572,
       "lon": 108.463161,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "radius_m": 1000,
       "area_km2": 3.14,
       "is_water": false,
       "data_status": "ok",
-      "prob_point": 0.0261,
-      "std_point": 0.0075,
-      "prob_point_pct": 2.6,
-      "std_point_pct": 0.8,
-      "prob_max_radius": 0.0392,
-      "prob_max_radius_pct": 3.9,
+      "prob_point": 0.0207,
+      "std_point": 0.0056,
+      "prob_point_pct": 2.1,
+      "std_point_pct": 0.6,
+      "prob_max_radius": 0.0302,
+      "prob_max_radius_pct": 3,
       "risk_level": "Thấp",
       "tier_code": "green",
       "tier_v95": {
@@ -277,9 +277,9 @@
       "is_priority_hotspot": false,
       "recommendation": "Nguy cơ theo dữ liệu vệ tinh hiện ở mức thấp (< 55%, ẩn trên bản đồ). Lưu ý DEM 30m không thấy vết nứt tường chắn nhân tạo — vẫn cần quan sát trực tiếp khi mưa lớn.",
       "max_in_radius": {
-        "prob": 0.0392,
-        "prob_pct": 3.9,
-        "std_pct": 1.7,
+        "prob": 0.0302,
+        "prob_pct": 3,
+        "std_pct": 1.2,
         "risk_level": "Thấp",
         "tier_code": "green",
         "lat": 11.906406,
@@ -301,56 +301,56 @@
         "slope_max_deg": 43.4,
         "relief_150m": 128.3,
         "log_upa": 5.59,
-        "rain_1d_mm": 0.2,
-        "rain_3d_mm": 1.3,
-        "rain_15d_mm": 5,
-        "soil_moisture_pct": 41,
-        "sm_sat_pct": 73.6,
+        "rain_1d_mm": 0,
+        "rain_3d_mm": 0.3,
+        "rain_15d_mm": 4.8,
+        "soil_moisture_pct": 40.7,
+        "sm_sat_pct": 72.9,
         "ndvi": 0.1
       },
       "xai_method": "exact_group_shapley_v95e",
       "contributions": {
-        "slope": 85,
+        "slope": 94,
         "rain_15d": 1,
-        "rain_3d": 13,
+        "rain_3d": 4,
         "soil_moisture": 1
       },
       "why_factors": [
         {
           "key": "slope",
           "label": "Địa mạo 30m (Slope_Eff + Chênh cao + Tụ thủy)",
-          "contribution_pct": 85,
-          "shapley_pp": 2.22,
+          "contribution_pct": 94,
+          "shapley_pp": 1.95,
           "value": 36.9,
           "unit": "°"
         },
         {
           "key": "rain_3d",
           "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
-          "contribution_pct": 13,
-          "shapley_pp": 0.35,
-          "value": 1.3,
-          "rain_1d_value": 0.2,
+          "contribution_pct": 4,
+          "shapley_pp": 0.08,
+          "value": 0.3,
+          "rain_1d_value": 0,
           "unit": "mm"
         },
         {
           "key": "soil_moisture",
           "label": "Độ bão hòa ẩm đất sâu (SM_Sat 0–100 cm)",
           "contribution_pct": 1,
-          "shapley_pp": 0.04,
-          "value": 73.6,
+          "shapley_pp": 0.03,
+          "value": 72.9,
           "unit": "%"
         },
         {
           "key": "rain_15d",
           "label": "Mưa tích lũy nền 15 ngày (4 lát API)",
           "contribution_pct": 1,
-          "shapley_pp": 0.01,
-          "value": 5,
+          "shapley_pp": 0.02,
+          "value": 4.8,
           "unit": "mm"
         }
       ],
-      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.6%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 36.9°, chênh cao 128 m) (+2.2 điểm %, chiếm 85%) và mưa kích hoạt 1–3 ngày (0.2 / 1.3 mm) (+0.3 điểm %, chiếm 13%). NDVI = 0.10 (đất trống / taluy đào đắp / đường nhựa) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
+      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.1%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 36.9°, chênh cao 128 m) (+1.9 điểm %, chiếm 94%) và mưa kích hoạt 1–3 ngày (0.0 / 0.3 mm) (+0.1 điểm %, chiếm 4%). NDVI = 0.10 (đất trống / taluy đào đắp / đường nhựa) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
       "surface_context": {
         "key": "ndvi",
         "label": "Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài 9 biến AI V9.5e)",
@@ -362,22 +362,22 @@
       },
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "source_mode": "forecast",
-      "updated_at": "2026-12-31T09:54:17.176542+07:00"
+      "updated_at": "2027-01-01T01:01:39.800373+07:00"
     },
-    "12.2222_108.7727_2026-12-31": {
+    "12.2222_108.7727_2027-01-01": {
       "lat": 12.222164,
       "lon": 108.772731,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "radius_m": 1000,
       "area_km2": 3.14,
       "is_water": false,
       "data_status": "ok",
-      "prob_point": 0.0406,
+      "prob_point": 0.0369,
       "std_point": 0.0096,
-      "prob_point_pct": 4.1,
+      "prob_point_pct": 3.7,
       "std_point_pct": 1,
-      "prob_max_radius": 0.0998,
-      "prob_max_radius_pct": 10,
+      "prob_max_radius": 0.0927,
+      "prob_max_radius_pct": 9.3,
       "risk_level": "Thấp",
       "tier_code": "green",
       "tier_v95": {
@@ -391,9 +391,9 @@
       "is_priority_hotspot": false,
       "recommendation": "Nguy cơ theo dữ liệu vệ tinh hiện ở mức thấp (< 55%, ẩn trên bản đồ). Lưu ý DEM 30m không thấy vết nứt tường chắn nhân tạo — vẫn cần quan sát trực tiếp khi mưa lớn.",
       "max_in_radius": {
-        "prob": 0.0998,
-        "prob_pct": 10,
-        "std_pct": 6.9,
+        "prob": 0.0927,
+        "prob_pct": 9.3,
+        "std_pct": 6.8,
         "risk_level": "Thấp",
         "tier_code": "green",
         "lat": 12.226026,
@@ -415,17 +415,17 @@
         "slope_max_deg": 58.2,
         "relief_150m": 149.2,
         "log_upa": 7.55,
-        "rain_1d_mm": 0.2,
-        "rain_3d_mm": 1.1,
-        "rain_15d_mm": 34.9,
-        "soil_moisture_pct": 43.5,
-        "sm_sat_pct": 80.8,
+        "rain_1d_mm": 0.1,
+        "rain_3d_mm": 1.6,
+        "rain_15d_mm": 33.3,
+        "soil_moisture_pct": 43.3,
+        "sm_sat_pct": 80.2,
         "ndvi": 0.17
       },
       "xai_method": "exact_group_shapley_v95e",
       "contributions": {
-        "slope": 72,
-        "rain_15d": 12,
+        "slope": 75,
+        "rain_15d": 9,
         "rain_3d": 12,
         "soil_moisture": 4
       },
@@ -433,8 +433,8 @@
         {
           "key": "slope",
           "label": "Địa mạo 30m (Slope_Eff + Chênh cao + Tụ thủy)",
-          "contribution_pct": 72,
-          "shapley_pp": 2.93,
+          "contribution_pct": 75,
+          "shapley_pp": 2.78,
           "value": 38.7,
           "unit": "°"
         },
@@ -442,29 +442,29 @@
           "key": "rain_3d",
           "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
           "contribution_pct": 12,
-          "shapley_pp": 0.5,
-          "value": 1.1,
-          "rain_1d_value": 0.2,
+          "shapley_pp": 0.46,
+          "value": 1.6,
+          "rain_1d_value": 0.1,
           "unit": "mm"
         },
         {
           "key": "rain_15d",
           "label": "Mưa tích lũy nền 15 ngày (4 lát API)",
-          "contribution_pct": 12,
-          "shapley_pp": 0.47,
-          "value": 34.9,
+          "contribution_pct": 9,
+          "shapley_pp": 0.32,
+          "value": 33.3,
           "unit": "mm"
         },
         {
           "key": "soil_moisture",
           "label": "Độ bão hòa ẩm đất sâu (SM_Sat 0–100 cm)",
           "contribution_pct": 4,
-          "shapley_pp": 0.15,
-          "value": 80.8,
+          "shapley_pp": 0.13,
+          "value": 80.2,
           "unit": "%"
         }
       ],
-      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 4.1%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 38.7°, chênh cao 149 m) (+2.9 điểm %, chiếm 72%) và mưa kích hoạt 1–3 ngày (0.2 / 1.1 mm) (+0.5 điểm %, chiếm 12%). NDVI = 0.17 (đất trống / taluy đào đắp / đường nhựa) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
+      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 3.7%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 38.7°, chênh cao 149 m) (+2.8 điểm %, chiếm 75%) và mưa kích hoạt 1–3 ngày (0.1 / 1.6 mm) (+0.5 điểm %, chiếm 12%). NDVI = 0.17 (đất trống / taluy đào đắp / đường nhựa) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
       "surface_context": {
         "key": "ndvi",
         "label": "Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài 9 biến AI V9.5e)",
@@ -476,21 +476,21 @@
       },
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "source_mode": "forecast",
-      "updated_at": "2026-12-31T09:54:21.273741+07:00"
+      "updated_at": "2027-01-01T01:01:51.391019+07:00"
     },
-    "11.4554_107.7171_2026-12-31": {
+    "11.4554_107.7171_2027-01-01": {
       "lat": 11.455406,
       "lon": 107.7171,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "radius_m": 1000,
       "area_km2": 3.14,
       "is_water": false,
       "data_status": "ok",
-      "prob_point": 0.0242,
-      "std_point": 0.0066,
+      "prob_point": 0.024,
+      "std_point": 0.0065,
       "prob_point_pct": 2.4,
       "std_point_pct": 0.7,
-      "prob_max_radius": 0.051,
+      "prob_max_radius": 0.0505,
       "prob_max_radius_pct": 5.1,
       "risk_level": "Thấp",
       "tier_code": "green",
@@ -505,9 +505,9 @@
       "is_priority_hotspot": false,
       "recommendation": "Nguy cơ theo dữ liệu vệ tinh hiện ở mức thấp (< 55%, ẩn trên bản đồ). Lưu ý DEM 30m không thấy vết nứt tường chắn nhân tạo — vẫn cần quan sát trực tiếp khi mưa lớn.",
       "max_in_radius": {
-        "prob": 0.051,
+        "prob": 0.0505,
         "prob_pct": 5.1,
-        "std_pct": 2.6,
+        "std_pct": 2.5,
         "risk_level": "Thấp",
         "tier_code": "green",
         "lat": 11.458236,
@@ -529,18 +529,18 @@
         "slope_max_deg": 52.3,
         "relief_150m": 122.5,
         "log_upa": 7.07,
-        "rain_1d_mm": 0.2,
+        "rain_1d_mm": 0.1,
         "rain_3d_mm": 0.7,
-        "rain_15d_mm": 5.9,
-        "soil_moisture_pct": 37.2,
-        "sm_sat_pct": 62.7,
+        "rain_15d_mm": 5.7,
+        "soil_moisture_pct": 37,
+        "sm_sat_pct": 62.1,
         "ndvi": 0.79
       },
       "xai_method": "exact_group_shapley_v95e",
       "contributions": {
         "slope": 86,
-        "rain_15d": 0,
-        "rain_3d": 13,
+        "rain_15d": 1,
+        "rain_3d": 12,
         "soil_moisture": 1
       },
       "why_factors": [
@@ -548,17 +548,17 @@
           "key": "slope",
           "label": "Địa mạo 30m (Slope_Eff + Chênh cao + Tụ thủy)",
           "contribution_pct": 86,
-          "shapley_pp": 2.08,
+          "shapley_pp": 2.07,
           "value": 28.4,
           "unit": "°"
         },
         {
           "key": "rain_3d",
           "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
-          "contribution_pct": 13,
-          "shapley_pp": 0.31,
+          "contribution_pct": 12,
+          "shapley_pp": 0.3,
           "value": 0.7,
-          "rain_1d_value": 0.2,
+          "rain_1d_value": 0.1,
           "unit": "mm"
         },
         {
@@ -566,19 +566,19 @@
           "label": "Độ bão hòa ẩm đất sâu (SM_Sat 0–100 cm)",
           "contribution_pct": 1,
           "shapley_pp": 0.02,
-          "value": 62.7,
+          "value": 62.1,
           "unit": "%"
         },
         {
           "key": "rain_15d",
           "label": "Mưa tích lũy nền 15 ngày (4 lát API)",
-          "contribution_pct": 0,
+          "contribution_pct": 1,
           "shapley_pp": 0.01,
-          "value": 5.9,
+          "value": 5.7,
           "unit": "mm"
         }
       ],
-      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.4%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 28.4°, chênh cao 123 m) (+2.1 điểm %, chiếm 86%) và mưa kích hoạt 1–3 ngày (0.2 / 0.7 mm) (+0.3 điểm %, chiếm 13%). NDVI = 0.79 (tán rừng / thực vật dày) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
+      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.4%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 28.4°, chênh cao 123 m) (+2.1 điểm %, chiếm 86%) và mưa kích hoạt 1–3 ngày (0.1 / 0.7 mm) (+0.3 điểm %, chiếm 12%). NDVI = 0.79 (tán rừng / thực vật dày) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
       "surface_context": {
         "key": "ndvi",
         "label": "Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài 9 biến AI V9.5e)",
@@ -590,22 +590,22 @@
       },
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "source_mode": "forecast",
-      "updated_at": "2026-12-31T09:54:27.565122+07:00"
+      "updated_at": "2027-01-01T01:02:01.596520+07:00"
     },
-    "11.2876_107.8784_2026-12-31": {
+    "11.2876_107.8784_2027-01-01": {
       "lat": 11.2876301,
       "lon": 107.8784389,
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "radius_m": 1000,
       "area_km2": 3.14,
       "is_water": false,
       "data_status": "ok",
-      "prob_point": 0.0239,
-      "std_point": 0.0062,
-      "prob_point_pct": 2.4,
+      "prob_point": 0.0218,
+      "std_point": 0.0057,
+      "prob_point_pct": 2.2,
       "std_point_pct": 0.6,
-      "prob_max_radius": 0.0378,
-      "prob_max_radius_pct": 3.8,
+      "prob_max_radius": 0.0345,
+      "prob_max_radius_pct": 3.5,
       "risk_level": "Thấp",
       "tier_code": "green",
       "tier_v95": {
@@ -619,9 +619,9 @@
       "is_priority_hotspot": false,
       "recommendation": "Nguy cơ theo dữ liệu vệ tinh hiện ở mức thấp (< 55%, ẩn trên bản đồ). Lưu ý DEM 30m không thấy vết nứt tường chắn nhân tạo — vẫn cần quan sát trực tiếp khi mưa lớn.",
       "max_in_radius": {
-        "prob": 0.0378,
-        "prob_pct": 3.8,
-        "std_pct": 1.2,
+        "prob": 0.0345,
+        "prob_pct": 3.5,
+        "std_pct": 1.1,
         "risk_level": "Thấp",
         "tier_code": "green",
         "lat": 11.293305,
@@ -643,36 +643,36 @@
         "slope_max_deg": 45.7,
         "relief_150m": 120.9,
         "log_upa": 6.34,
-        "rain_1d_mm": 0.8,
-        "rain_3d_mm": 1.4,
-        "rain_15d_mm": 6.7,
-        "soil_moisture_pct": 37,
-        "sm_sat_pct": 62.2,
+        "rain_1d_mm": 0,
+        "rain_3d_mm": 1.2,
+        "rain_15d_mm": 6.1,
+        "soil_moisture_pct": 36.8,
+        "sm_sat_pct": 61.7,
         "ndvi": 0.41
       },
       "xai_method": "exact_group_shapley_v95e",
       "contributions": {
-        "slope": 84,
+        "slope": 87,
         "rain_15d": 1,
-        "rain_3d": 14,
+        "rain_3d": 11,
         "soil_moisture": 1
       },
       "why_factors": [
         {
           "key": "slope",
           "label": "Địa mạo 30m (Slope_Eff + Chênh cao + Tụ thủy)",
-          "contribution_pct": 84,
-          "shapley_pp": 2.01,
+          "contribution_pct": 87,
+          "shapley_pp": 1.91,
           "value": 26,
           "unit": "°"
         },
         {
           "key": "rain_3d",
           "label": "Mưa kích hoạt 1–3 ngày (GPM / Open-Meteo)",
-          "contribution_pct": 14,
-          "shapley_pp": 0.35,
-          "value": 1.4,
-          "rain_1d_value": 0.8,
+          "contribution_pct": 11,
+          "shapley_pp": 0.25,
+          "value": 1.2,
+          "rain_1d_value": 0,
           "unit": "mm"
         },
         {
@@ -680,7 +680,7 @@
           "label": "Độ bão hòa ẩm đất sâu (SM_Sat 0–100 cm)",
           "contribution_pct": 1,
           "shapley_pp": 0.02,
-          "value": 62.2,
+          "value": 61.7,
           "unit": "%"
         },
         {
@@ -688,11 +688,11 @@
           "label": "Mưa tích lũy nền 15 ngày (4 lát API)",
           "contribution_pct": 1,
           "shapley_pp": 0.01,
-          "value": 6.7,
+          "value": 6.1,
           "unit": "mm"
         }
       ],
-      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.4%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 26.0°, chênh cao 121 m) (+2.0 điểm %, chiếm 84%) và mưa kích hoạt 1–3 ngày (0.8 / 1.4 mm) (+0.3 điểm %, chiếm 14%). NDVI = 0.41 (thảm phủ thưa / đất canh tác) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
+      "why_summary": "Phân rã trực tiếp từ tổ hợp 15 mô hình GeoAlert V9.5e (Exact Group Shapley, P = 2.2%): nguy cơ bị chi phối mạnh nhất bởi địa hình 30m (Slope_Eff = 26.0°, chênh cao 121 m) (+1.9 điểm %, chiếm 87%) và mưa kích hoạt 1–3 ngày (0.0 / 1.2 mm) (+0.2 điểm %, chiếm 11%). NDVI = 0.41 (thảm phủ thưa / đất canh tác) chỉ dùng tham khảo bổ trợ ngoài lõi AI.",
       "surface_context": {
         "key": "ndvi",
         "label": "Thảm phủ thực vật 30m (NDVI — chỉ số tham khảo ngoài 9 biến AI V9.5e)",
@@ -704,7 +704,7 @@
       },
       "source": "Open-Meteo Forecast (5 tầng ẩm đất, hiệu chuẩn 2 phân vùng) + GEE DEM 30m",
       "source_mode": "forecast",
-      "updated_at": "2026-12-31T09:54:31.763523+07:00"
+      "updated_at": "2027-01-01T01:02:18.198124+07:00"
     }
   }
 }
